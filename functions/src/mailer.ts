@@ -4,7 +4,7 @@ import nodemailer from 'nodemailer';
 import { isEmulator } from './app';
 
 export const SMTP_URL = defineSecret('SMTP_URL');
-const MAIL_FROM = defineString('MAIL_FROM', { default: 'Rakta Bandhan <no-reply@raktabandhan.org>' });
+const MAIL_FROM = defineString('MAIL_FROM', { default: 'Rakta Bandhan <no-reply@raktabandhan.com>' });
 
 export async function sendMail(to: string, content: { subject: string; text: string; html: string }): Promise<void> {
   if (isEmulator) return; // Never send from local smoke tests, even with a real SMTP URL.

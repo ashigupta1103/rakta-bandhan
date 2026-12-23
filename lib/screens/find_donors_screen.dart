@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
@@ -11,6 +12,7 @@ import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_theme.dart';
 import '../widgets/blood_group_droplet.dart';
+import '../widgets/confirm_sheet.dart';
 import '../widgets/filter_chip_row.dart';
 import '../widgets/map_markers.dart';
 import '../widgets/map_tiles.dart';
@@ -66,6 +68,8 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
   String _bloodGroupFilter = 'All';
   String? _highlightedDonorId;
   String? _sendingDonorId;
+  /// Kept across a timed-out send so the retry can't raise a second request.
+  String? _requestId;
   int _retryToken = 0;
 
   /// Bounded donor query around the current search centre (see
@@ -93,6 +97,19 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
   /// bounds which documents Firestore returns — this is the real cutoff
   /// applied to that candidate set below.
   static const _searchRadiusKm = 50.0;
+
+  /// Donors whose ID the team checked come first, then nearest first.
+  static int _idCheckedThenNearest(Map<String, dynamic> a, Map<String, dynamic> b) {
+    final va = a['isVerified'] as bool;
+    final vb = b['isVerified'] as bool;
+    if (va != vb) return va ? -1 : 1;
+    final da = a['distanceKm'] as double?;
+    final db = b['distanceKm'] as double?;
+    if (da == null && db == null) return 0;
+    if (da == null) return 1;
+    if (db == null) return -1;
+    return da.compareTo(db);
+  }
 
   @override
   void initState() {
@@ -145,7 +162,7 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
   void _warnFallback() {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
       duration: Duration(seconds: 5),
-      content: Text('Couldn’t get your location, so this shows Thiruvananthapuram. Search for your area, or tap locate once GPS is on.'),
+      content: Text('Couldn’t get your location, so this shows Chennai. Search for your area, or tap locate once GPS is on.'),
     ));
   }
 
@@ -277,8 +294,16 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
   Future<void> _sendRequestTo(Map<String, dynamic> donor) async {
     final donorId = donor['id'] as String;
     if (_sendingDonorId != null) return; // guards against a double-tap firing two requests
-    setState(() => _sendingDonorId = donorId);
     final bloodGroup = donor['bloodGroup'] as String;
+    final confirmed = await ConfirmSheet.show(
+      context,
+      title: 'Ask nearby donors for $bloodGroup?',
+      message: 'This goes to all compatible donors nearby, not only this donor. No phone number is shared.',
+      confirmLabel: 'Send request',
+      cancelLabel: 'Not now',
+    );
+    if (!confirmed || !mounted || _sendingDonorId != null) return;
+    setState(() => _sendingDonorId = donorId);
     try {
       // The search centre is only a valid request location if it's a real
       // fix or a searched place — never the default-city fallback.
@@ -313,15 +338,19 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
         lat: pos.latitude,
         lng: pos.longitude,
         locationLabel: _searchedLabel ?? 'Requested via Find Donors',
+        requestId: _requestId ??= Backend.instance.newRequestId(),
       );
+      _requestId = null;
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('$bloodGroup blood request sent — visible to nearby donors.')),
       );
     } catch (e) {
       if (!mounted) return;
+      HapticFeedback.heavyImpact();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not send request. Please try again.')),
+        SnackBar(content: Text(e is InvalidRequestException ? e.message : Backend.actionError(e, 'Could not send request. Please try again.'))),
       );
     } finally {
       if (mounted) setState(() => _sendingDonorId = null);
@@ -346,14 +375,7 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
                     .where((d) => _bloodGroupFilter == 'All' || d['bloodGroup'] == _bloodGroupFilter)
                     .where((d) => (d['distanceKm'] as double?) == null || (d['distanceKm'] as double) <= _searchRadiusKm)
                     .toList()
-                  ..sort((a, b) {
-                    final da = a['distanceKm'] as double?;
-                    final db = b['distanceKm'] as double?;
-                    if (da == null && db == null) return 0;
-                    if (da == null) return 1;
-                    if (db == null) return -1;
-                    return da.compareTo(db);
-                  });
+                  ..sort(_idCheckedThenNearest);
                 final mappable = donors.where((d) => d['lat'] != null && d['lng'] != null).toList();
 
                 if (useGoogleMaps) return _googleMap(mappable);
@@ -559,14 +581,7 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
                         .where((d) => _bloodGroupFilter == 'All' || d['bloodGroup'] == _bloodGroupFilter)
                         .where((d) => (d['distanceKm'] as double?) == null || (d['distanceKm'] as double) <= _searchRadiusKm)
                         .toList()
-                      ..sort((a, b) {
-                        final da = a['distanceKm'] as double?;
-                        final db = b['distanceKm'] as double?;
-                        if (da == null && db == null) return 0;
-                        if (da == null) return 1;
-                        if (db == null) return -1;
-                        return da.compareTo(db);
-                      });
+                      ..sort(_idCheckedThenNearest);
 
                     return ListView(
                       controller: scrollController,
@@ -613,7 +628,7 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
                 Text(_bloodGroupFilter == 'All' ? 'Donors $where' : '$_bloodGroupFilter donors $where',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.display(fontSize: 20, color: AppColors.ink)),
                 const SizedBox(height: 2),
-                Text('Available now · nearest first · within ${_searchRadiusKm.round()} km', style: const TextStyle(fontSize: 12.5, color: AppColors.ink2)),
+                Text('Available now · ID checked, then nearest · within ${_searchRadiusKm.round()} km', style: const TextStyle(fontSize: 12.5, color: AppColors.ink2)),
               ],
             ),
           ),
@@ -807,7 +822,7 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
                           Flexible(child: Text(donor['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTextStyles.display(fontSize: 17, color: AppColors.ink))),
                           if (isVerified) ...[
                             const SizedBox(width: 6),
-                            const RbIcon(RbGlyph.verified, size: 16, color: AppColors.successText, semanticLabel: 'Verified'),
+                            const RbIcon(RbGlyph.verified, size: 16, color: AppColors.successText, semanticLabel: 'ID checked'),
                           ],
                         ],
                       ),
@@ -848,23 +863,15 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
             ),
             if (isHighlighted) ...[
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(onPressed: openProfile, child: const Text('View profile')),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: _sendingDonorId == null ? () => _sendRequestTo(donor) : null,
-                      icon: sending
-                          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const RbIcon(RbGlyph.droplet, size: 15),
-                      label: Text('Request $bloodGroup'),
-                    ),
-                  ),
-                ],
+              ElevatedButton.icon(
+                onPressed: _sendingDonorId == null ? () => _sendRequestTo(donor) : null,
+                icon: sending
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const RbIcon(RbGlyph.droplet, size: 15),
+                label: Text('Ask nearby donors for $bloodGroup'),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton(onPressed: openProfile, child: const Text('View profile')),
             ],
           ],
         ),
@@ -874,7 +881,9 @@ class _FindDonorsScreenState extends State<FindDonorsScreen> {
 
   Map<String, dynamic> _donorCardData(_Doc doc) {
     final data = doc.data;
-    final name = data['name'] as String? ?? 'Donor';
+    // Other donors see a first name only (older listings may hold a full name).
+    final fullName = (data['name'] as String? ?? '').trim();
+    final name = fullName.isEmpty ? 'Donor' : firstWordOf(fullName);
     final initials = name.trim().isEmpty ? '?' : initialsOf(name.trim());
     final lat = (data['lat'] as num?)?.toDouble();
     final lng = (data['lng'] as num?)?.toDouble();

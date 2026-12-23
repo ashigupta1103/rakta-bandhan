@@ -7,21 +7,30 @@ void main() {
         MaterialApp(home: StartupAdScreen(next: const Text('NEXT'), loader: loader)),
       );
 
-  testWidgets('shows label, then continues after 3s with no ad', (t) async {
+  Future<Widget?> sponsor() async => const ColoredBox(color: Colors.white, child: Text('SPONSOR'));
+
+  testWidgets('with no sponsor it is skipped: no empty box, no 3-second wait', (t) async {
     await pumpAd(t, () async => null);
     await t.pump();
-    expect(find.text('Advertisement'), findsOneWidget);
-    expect(find.text('NEXT'), findsNothing);
-    await t.pump(const Duration(milliseconds: 2900));
-    expect(find.text('NEXT'), findsNothing);
-    await t.pump(const Duration(milliseconds: 200));
+    expect(find.text('Advertisement'), findsNothing);
     await t.pumpAndSettle();
     expect(find.text('NEXT'), findsOneWidget);
   });
 
-  testWidgets('continues even if loader throws or hangs', (t) async {
+  testWidgets('a loader that throws is skipped too', (t) async {
     await pumpAd(t, () => throw Exception('no fill'));
-    await t.pump(StartupAdScreen.maxDuration);
+    await t.pumpAndSettle();
+    expect(find.text('NEXT'), findsOneWidget);
+  });
+
+  testWidgets('with a sponsor: shows the label, then continues after 3s', (t) async {
+    await pumpAd(t, sponsor);
+    await t.pump();
+    expect(find.text('Advertisement'), findsOneWidget);
+    expect(find.text('SPONSOR'), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 2900));
+    expect(find.text('NEXT'), findsNothing);
+    await t.pump(const Duration(milliseconds: 200));
     await t.pumpAndSettle();
     expect(find.text('NEXT'), findsOneWidget);
   });
@@ -30,7 +39,7 @@ void main() {
     t.view.physicalSize = const Size(320, 480);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    await pumpAd(t, () async => null);
+    await pumpAd(t, sponsor);
     await t.pump();
     expect(t.takeException(), isNull);
     await t.pump(StartupAdScreen.maxDuration);
@@ -41,7 +50,7 @@ void main() {
     t.view.physicalSize = const Size(400, 800);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    await pumpAd(t, () async => null);
+    await pumpAd(t, sponsor);
     await t.pump();
     expect(t.getSize(find.byType(StartupAdSlot)).height, greaterThanOrEqualTo(800 * 0.85));
     await t.pump(StartupAdScreen.maxDuration);

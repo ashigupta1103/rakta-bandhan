@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react';
-import { useAdminActions } from '../hooks/useFirebaseData';
+import { countBroadcastAudience, useAdminActions } from '../hooks/useFirebaseData';
 import { Bell, Send, Info } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -24,7 +24,6 @@ export default function BroadcastPage() {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [bloodGroup, setBloodGroup] = useState('');
-  const [availableOnly, setAvailableOnly] = useState(true);
   const [result, setResult] = useState<BroadcastResult | null>(null);
   const [error, setError] = useState('');
 
@@ -33,14 +32,19 @@ export default function BroadcastPage() {
     setResult(null);
     setError('');
 
-    if (!confirm(`Queue "${title}" for ${bloodGroup || 'all'} donors?`)) return;
-
     try {
+      const audience = await countBroadcastAudience(bloodGroup || undefined);
+      if (
+        !confirm(
+          `Send "${title}" to ${audience} registered member(s)${bloodGroup ? ` with ${bloodGroup}` : ''}?\n\n` +
+            'Team rule: at most 2 broadcasts a week, only for drives, events or emergencies, and a second admin has checked the wording.'
+        )
+      )
+        return;
       const res = await broadcastNotification({
         title,
         body,
         bloodGroup: bloodGroup || undefined,
-        availableOnly,
       });
       setResult(res);
       setTitle('');
@@ -96,7 +100,7 @@ export default function BroadcastPage() {
               <p className="text-xs text-muted-foreground mt-1">{body.length}/200 characters</p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div>
               <div>
                 <label className="block text-xs font-medium text-muted-foreground mb-1.5">Filter by Blood Group</label>
                 <select
@@ -109,21 +113,6 @@ export default function BroadcastPage() {
                     <option key={bg} value={bg}>{bg}</option>
                   ))}
                 </select>
-              </div>
-
-              <div className="flex flex-col justify-end">
-                <label className="flex items-center gap-2.5 cursor-pointer">
-                  <div
-                    onClick={() => setAvailableOnly(!availableOnly)}
-                    className={`w-9 h-5 rounded-full transition-colors relative ${availableOnly ? 'bg-primary' : 'bg-muted'}`}
-                  >
-                    <div
-                      className="w-3.5 h-3.5 bg-background rounded-full absolute transition-all"
-                      style={{ top: '3px', left: availableOnly ? '18px' : '3px' }}
-                    />
-                  </div>
-                  <span className="text-xs text-muted-foreground">Available donors only</span>
-                </label>
               </div>
             </div>
 
@@ -155,9 +144,9 @@ export default function BroadcastPage() {
             <span className="text-xs font-medium text-muted-foreground">Usage Guidelines</span>
           </div>
           <ul className="text-xs text-muted-foreground/70 space-y-1 list-disc list-inside">
-            <li>Targets verified donors matching your filters</li>
+            <li>Reaches every signed-in phone in the audience, available or not</li>
+            <li>At most 2 a week; drives, events or emergencies only; a second admin checks the wording</li>
             <li>All broadcasts are logged in the Audit Log</li>
-            <li>Live push delivery needs the Blaze plan upgrade</li>
           </ul>
         </div>
       </div>

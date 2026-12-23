@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
-import '../services/backend.dart';
+import 'package:geolocator/geolocator.dart';
 import '../theme/app_colors.dart';
 import '../widgets/state_card.dart';
-import 'verifying_screen.dart';
 
-/// Explicit location-permission ask, shown once right after signup
-/// (Consent → here → Verifying) rather than leaving the first ask to
-/// happen silently whenever the donor first opens the Find tab. Never
-/// blocks onboarding — "Not now" and a failed/denied request both fall
-/// through to VerifyingScreen exactly the same as Allow does.
+/// Says why before the phone's own location dialog appears. The
+/// registration screen pushes it when location hasn't been asked yet;
+/// Continue shows the system dialog (while the app is in use only — the
+/// app never asks for background location) and pops with whether access
+/// was granted. "Not now" pops with false: the area can still be searched
+/// or pinned on the map.
 class LocationPermissionScreen extends StatefulWidget {
   const LocationPermissionScreen({super.key});
 
@@ -19,16 +19,15 @@ class LocationPermissionScreen extends StatefulWidget {
 class _LocationPermissionScreenState extends State<LocationPermissionScreen> {
   bool _requesting = false;
 
-  Future<void> _allow() async {
+  Future<void> _continue() async {
     if (_requesting) return;
     setState(() => _requesting = true);
-    await Backend.instance.currentPosition();
-    _continue();
-  }
-
-  void _continue() {
-    if (!mounted) return;
-    Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const VerifyingScreen()));
+    var granted = false;
+    try {
+      final p = await Geolocator.requestPermission();
+      granted = p == LocationPermission.whileInUse || p == LocationPermission.always;
+    } catch (_) {}
+    if (mounted) Navigator.pop(context, granted);
   }
 
   @override
@@ -43,12 +42,12 @@ class _LocationPermissionScreenState extends State<LocationPermissionScreen> {
             children: [
               StateCard.permission(
                 title: 'Allow location access',
-                message: 'Rakta Bandhan uses your location to show nearby donors and requests, and to fill in your area automatically. You can change this anytime in your phone settings.',
-                actionLabel: _requesting ? 'Requesting…' : 'Allow location access',
-                onAction: _allow,
+                message: 'We use your location only to find requests and donors near you. Other people see only an approximate area.',
+                actionLabel: _requesting ? 'Requesting…' : 'Continue',
+                onAction: _continue,
               ),
               TextButton(
-                onPressed: _requesting ? null : _continue,
+                onPressed: _requesting ? null : () => Navigator.pop(context, false),
                 child: const Text('Not now'),
               ),
             ],

@@ -9,7 +9,7 @@ import '../theme/app_text_styles.dart';
 /// [StartupAdScreen.maxDuration] either way.
 typedef StartupAdLoader = Future<Widget?> Function();
 
-/// No ad provider connected yet — the slot stays as a reserved placeholder.
+/// No sponsor connected yet, so the screen is skipped (see [StartupAdScreen]).
 Future<Widget?> startupAdLoader() async => null;
 
 /// Reserved, labelled ad area. Fills the space it is given.
@@ -45,8 +45,10 @@ class StartupAdSlot extends StatelessWidget {
   }
 }
 
-/// Shown once at launch, between the splash and the normal destination.
-/// Always continues to [next] after [maxDuration], ad or no ad.
+/// Shown once at launch, between the splash and the normal destination, only
+/// when there is a sponsor: with no ad (or a failed load) it continues to
+/// [next] at once, without drawing the slot. With an ad it continues after
+/// [maxDuration].
 class StartupAdScreen extends StatefulWidget {
   final Widget next;
   final StartupAdLoader loader;
@@ -61,7 +63,7 @@ class StartupAdScreen extends StatefulWidget {
 class _StartupAdScreenState extends State<StartupAdScreen> {
   Timer? _timer;
   Widget? _ad;
-  bool _loading = true;
+  bool _left = false;
 
   @override
   void initState() {
@@ -75,11 +77,19 @@ class _StartupAdScreenState extends State<StartupAdScreen> {
     try {
       ad = await widget.loader();
     } catch (_) {} // unavailable ad never blocks the user
-    if (mounted) setState(() { _ad = ad; _loading = false; });
+    if (ad != null) {
+      if (mounted) setState(() => _ad = ad);
+      return;
+    }
+    // A loader can fail synchronously, still inside initState: navigate
+    // after this frame, never during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _continue());
   }
 
   void _continue() {
-    if (!mounted) return;
+    if (!mounted || _left) return;
+    _left = true;
+    _timer?.cancel();
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
@@ -101,12 +111,13 @@ class _StartupAdScreenState extends State<StartupAdScreen> {
     return Scaffold(
       backgroundColor: AppColors.warmPageBackground,
       // The ad takes about 90% of the screen; the name sits underneath.
-      body: SafeArea(
+      // Nothing is drawn until an ad has actually loaded: no empty box.
+      body: _ad == null ? null : SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: Column(
             children: [
-              Expanded(child: StartupAdSlot(ad: _ad, loading: _loading)),
+              Expanded(child: StartupAdSlot(ad: _ad)),
               const SizedBox(height: 10),
               Text('Rakta Bandhan', style: AppTextStyles.display(fontSize: 18)),
             ],

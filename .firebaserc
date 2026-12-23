@@ -1,5 +1,17 @@
 {
   "projects": {
     "default": "rakta-bandhan-india"
+  },
+  "targets": {
+    "rakta-bandhan-india": {
+      "hosting": {
+        "admin": [
+          "rakta-bandhan-india"
+        ],
+        "web": [
+          "raktabandhan-web"
+        ]
+      }
+    }
   }
 }

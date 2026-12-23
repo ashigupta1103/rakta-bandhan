@@ -65,7 +65,7 @@ class _UsernameScreenState extends State<UsernameScreen> {
           automaticallyImplyLeading: !widget.requiredChoice,
         ),
         body: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.fromLTRB(24, 24, 24, 24 + MediaQuery.paddingOf(context).bottom),
           children: [
             const Text('Your @username is visible to signed-in members on posts and chats. You can change it once every 30 days.'),
             const SizedBox(height: 24),

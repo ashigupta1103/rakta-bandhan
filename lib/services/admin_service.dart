@@ -479,7 +479,7 @@ class AdminService extends ChangeNotifier {
     final d = doc.data();
     return AdminStoryEntry(
       id: doc.id,
-      authorName: d['author_name'] as String? ?? 'A donor',
+      authorName: (d['author_username'] as String?)?.isNotEmpty == true ? '@${d['author_username']}' : 'A donor',
       topic: d['topic'] as String? ?? '',
       body: d['body'] as String? ?? '',
       time: _timeAgo((d['created_at'] as Timestamp?)?.toDate()),

@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 import '../services/notifications_service.dart';
-import '../services/urgent_alert_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/blood_group_droplet.dart';
+import '../widgets/notifications_off_notice.dart';
 import '../widgets/rb_ui.dart';
-import '../widgets/settings_snack_bar.dart';
 import 'match_contact_screen.dart';
 import 'tracking_screen.dart';
 import '../widgets/rb_icon.dart';
@@ -20,6 +19,13 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   final NotificationsService _service = FirestoreNotificationsService();
   int _retryToken = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Opening the feed clears the bell's dot (AppHeader).
+    NotificationsSeen.markSeen();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,7 +49,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              padding: EdgeInsets.fromLTRB(20, 8, 20, 24 + MediaQuery.paddingOf(context).bottom),
               children: [
                 RbStatePanel.error(
                   title: "Couldn't load notifications",
@@ -63,9 +69,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           final rest = [for (var i = 0; i < feed.items.length; i++) if (i != actionableIndex) feed.items[i]];
 
           return ListView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 28 + MediaQuery.paddingOf(context).bottom),
             children: [
-              if (!feed.enabled) _disabledBanner(),
+              const NotificationsOffNotice(card: true),
               if (feed.items.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
@@ -86,48 +92,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ],
           );
         },
-      ),
-    );
-  }
-
-  Widget _disabledBanner() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 4),
-      child: RbCard(
-        color: AppColors.goldTint,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                RbIcon(RbGlyph.bellOff, size: 18, color: AppColors.goldDeep),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Notifications are off', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: AppColors.goldDeepest)),
-                      SizedBox(height: 2),
-                      Text('Turn them on to hear about nearby requests and messages straight away.', style: TextStyle(fontSize: 13, color: AppColors.goldDeep, height: 1.4)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () async {
-                final messenger = ScaffoldMessenger.of(context);
-                final allowed = await UrgentAlertService.instance.requestPushPermission();
-                messenger.showSnackBar(allowed
-                    ? const SnackBar(content: Text('Notifications are on.'))
-                    : openSettingsSnackBar('Notifications are still off. Allow them in your device settings.'));
-              },
-              child: const Text('Turn on notifications'),
-            ),
-          ],
-        ),
       ),
     );
   }

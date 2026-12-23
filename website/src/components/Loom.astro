@@ -1,0 +1,246 @@
+---
+import { GROUPS, answer, donorsFor, list, patientsFor, say, show } from '../lib/blood';
+import { DROP, THREADS, threadPath } from '../lib/loom';
+---
+
+<div class="loom" id="loom">
+  <p class="row-label" id="loom-give">Can give</p>
+  <div class="row give" role="group" aria-labelledby="loom-give">
+    {
+      GROUPS.map((g, n) => (
+        <button type="button" class="drop" data-side="give" data-n={n} aria-pressed="false" aria-label={`${say(g)}, can give`}>
+          <svg viewBox="0 0 40 48" aria-hidden="true"><path d={DROP} /></svg>
+          <span>{show(g)}</span>
+        </button>
+      ))
+    }
+  </div>
+  <svg class="threads" viewBox="0 0 800 100" preserveAspectRatio="none" aria-hidden="true">
+    {THREADS.map((t) => <path data-i={t.i} data-j={t.j} d={threadPath(t.i, t.j)} />)}
+  </svg>
+  <div class="row need" role="group" aria-labelledby="loom-need">
+    {
+      GROUPS.map((g, n) => (
+        <button type="button" class="drop" data-side="need" data-n={n} aria-pressed="false" aria-label={`${say(g)}, needs blood`}>
+          <svg viewBox="0 0 40 48" aria-hidden="true"><path d={DROP} /></svg>
+          <span>{show(g)}</span>
+        </button>
+      ))
+    }
+  </div>
+  <p class="row-label" id="loom-need">Needs blood</p>
+
+  <p class="answer" id="loom-answer" aria-live="polite">Tap any drop to see its matches.</p>
+  <noscript><p class="answer">{answer('need', 'AB+')} {answer('give', 'O-')} The table below has every group.</p></noscript>
+
+  <details>
+    <summary>See it as a table</summary>
+    <table>
+      <thead>
+        <tr><th scope="col">Blood group</th><th scope="col">Can give to</th><th scope="col">Can receive from</th></tr>
+      </thead>
+      <tbody>
+        {
+          GROUPS.map((g) => (
+            <tr>
+              <th scope="row">{show(g)}</th>
+              <td>{list(patientsFor(g), 'and')}</td>
+              <td>{list(donorsFor(g), 'and')}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </details>
+</div>
+
+<script>
+  import '../scripts/loom';
+</script>
+
+<style>
+  .row {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    margin-inline: -4px;
+  }
+
+  .row-label {
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+  }
+
+  .drop {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 56px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--white);
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    transition: color 160ms ease;
+  }
+
+  .drop svg {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: auto;
+    height: 50px;
+    overflow: visible;
+    translate: -50% -50%;
+    transition: transform 140ms var(--ease);
+  }
+
+  .drop:active svg {
+    transform: scale(0.94);
+  }
+
+  .drop path {
+    fill: var(--red);
+    stroke: var(--red);
+    stroke-width: 1.5;
+    transition:
+      fill 160ms ease,
+      stroke 160ms ease;
+  }
+
+  .drop span {
+    position: relative;
+    margin-top: 12px;
+  }
+
+  .need .drop {
+    color: var(--red);
+  }
+
+  .need .drop path {
+    fill: var(--ground);
+  }
+
+  .threads {
+    width: calc(100% + 8px);
+    max-width: none;
+    height: clamp(150px, 16vw, 210px);
+    margin: -3px -4px;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .threads path {
+    fill: none;
+    stroke: var(--red);
+    stroke-width: 1.25;
+    vector-effect: non-scaling-stroke;
+    transition: stroke 200ms ease;
+  }
+
+  /* One group chosen: its threads pull tight, the rest go slack and fade. */
+  .loom:global([data-on]) .threads path {
+    stroke: var(--border);
+  }
+
+  .loom:global([data-on]) .threads path:global(.on) {
+    stroke: var(--red);
+    stroke-width: 3;
+  }
+
+  .loom:global([data-on]) .drop {
+    color: var(--ink-2);
+  }
+
+  .loom:global([data-on]) .drop path {
+    fill: var(--ground);
+    stroke: var(--border);
+  }
+
+  .loom:global([data-on]) .drop:global(.on) {
+    color: var(--red);
+  }
+
+  .loom:global([data-on]) .drop:global(.on) path {
+    fill: var(--red-tint);
+    stroke: var(--red);
+  }
+
+  .loom:global([data-on]) .drop[aria-pressed='true'] {
+    color: var(--white);
+  }
+
+  .loom:global([data-on]) .drop[aria-pressed='true'] path {
+    fill: var(--red);
+    stroke: var(--red);
+  }
+
+  .answer {
+    min-height: 2.5em;
+    margin-top: 14px;
+    font: 500 clamp(1.4375rem, 2.7vw, 2.125rem) / 1.25 var(--serif);
+    letter-spacing: -0.01em;
+  }
+
+  details {
+    margin-top: 4px;
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+  }
+
+  summary {
+    width: fit-content;
+    padding-block: 10px;
+    cursor: pointer;
+  }
+
+  table {
+    width: 100%;
+    max-width: 720px;
+    border-collapse: collapse;
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 1.4;
+  }
+
+  th,
+  td {
+    padding: 10px 12px 10px 0;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+
+  @media (min-width: 900px) {
+    .drop {
+      height: 72px;
+      font-size: 1.0625rem;
+    }
+
+    .drop svg {
+      height: 64px;
+    }
+
+    .answer {
+      min-height: 1.25em;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .threads {
+      animation: fall 700ms var(--ease) both;
+    }
+
+    @keyframes fall {
+      from {
+        clip-path: inset(0 0 100% 0);
+      }
+      to {
+        clip-path: inset(0 0 -4px 0);
+      }
+    }
+  }
+</style>

@@ -12,8 +12,12 @@ export const RESEND_GAP_MS = 30 * 1000;
 export const MAX_SENDS_PER_DAY = 8;
 /** Wrong guesses before a code is burned. */
 export const MAX_ATTEMPTS = 5;
-/** Codes requested per IP address per hour (stops one attacker spraying addresses). */
-export const MAX_SENDS_PER_IP_HOUR = 20;
+/**
+ * Codes requested per IP address per hour (stops one attacker spraying
+ * addresses). High because a Rotary sign-up drive puts 100+ people on one
+ * Wi-Fi and Indian carriers share IPs (CGNAT); App Check is the real barrier.
+ */
+export const MAX_SENDS_PER_IP_HOUR = 100;
 
 export type Channel = 'email' | 'sms';
 
@@ -112,7 +116,7 @@ export function emailContent(code: string): { subject: string; text: string; htm
     text:
       `Your Rakta Bandhan sign-in code is ${spaced}.\n\n` +
       'It works for 10 minutes. If you didn’t ask for it, you can ignore this email — nobody can sign in without the code.\n\n' +
-      '— Rakta Bandhan, a service project of Rotary Club of Madras Cosmos & Rotary Club of Chennai Capital',
+      '— Rakta Bandhan, a service project of Rotary Club of Madras Cosmos',
     html: `<!doctype html><html><body style="margin:0;background:#FCF8F2;font-family:Arial,Helvetica,sans-serif;color:#241413">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:32px 16px">
 <table role="presentation" width="100%" style="max-width:440px;background:#ffffff;border:1px solid #EADFCF;border-radius:16px" cellpadding="0" cellspacing="0">
@@ -122,7 +126,7 @@ export function emailContent(code: string): { subject: string; text: string; htm
 <tr><td style="padding:22px 28px"><div style="font-size:34px;letter-spacing:8px;font-weight:bold;color:#B81E14;text-align:center;background:#FBF0D9;border-radius:12px;padding:16px 0">${spaced}</div></td></tr>
 <tr><td style="padding:0 28px 26px;font-size:12.5px;color:#6B534E;line-height:1.5">Didn’t ask for this? Ignore this email — nobody can sign in without the code. Never share it, not even with someone claiming to be from Rakta Bandhan.</td></tr>
 </table>
-<p style="font-size:11.5px;color:#A2908A;margin-top:16px">Rakta Bandhan · a service project of Rotary Club of Madras Cosmos &amp; Rotary Club of Chennai Capital</p>
+<p style="font-size:11.5px;color:#A2908A;margin-top:16px">Rakta Bandhan · a service project of Rotary Club of Madras Cosmos</p>
 </td></tr></table></body></html>`,
   };
 }

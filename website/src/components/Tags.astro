@@ -1,0 +1,179 @@
+---
+const seen = ['First name and @username', 'Blood group', 'Name of your neighbourhood', 'Location, to about 1 km'];
+const kept = ['Home address', 'Email', 'Phone number'];
+---
+
+<section id="safety">
+  <div class="wrap">
+    <div class="grid">
+      <div class="head">
+        <h2>Talk without giving out your number</h2>
+        <p class="lead">
+          Once you are matched, you chat and call inside the app. Calls are never recorded, and your number stays hidden unless you choose to share it with your match.
+        </p>
+      </div>
+
+      <div class="seen">
+        <h3 id="seen">Others can see</h3>
+        <ul class="tags" aria-labelledby="seen">{seen.map((t) => <li>{t}</li>)}</ul>
+      </div>
+
+      <div class="kept">
+        <h3 id="kept">Stays with you</h3>
+        <ul class="tags" aria-labelledby="kept">{kept.map((t) => <li>{t}</li>)}</ul>
+        <p class="small">
+          Our administrators check ID photos, which are then deleted. You can block or report anyone, and download or delete your data in the app. <a href="/legal/privacy">Read the privacy policy</a>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  section {
+    --hole: calc(100% / 16);
+  }
+
+  .grid {
+    position: relative;
+    display: grid;
+    gap: 36px;
+    padding-block: calc(var(--section) * 0.5) var(--section);
+  }
+
+  /* One thread: it starts beside the heading and runs on into the next section. */
+  .grid::before {
+    content: '';
+    position: absolute;
+    z-index: 0;
+    top: calc(var(--section) * 0.5 + 14px);
+    bottom: 0;
+    left: calc(var(--hole) - var(--thread) / 2);
+    width: var(--thread);
+    background: var(--red);
+  }
+
+  .grid::after {
+    content: '';
+    position: absolute;
+    top: calc(var(--section) * 0.5 + 6px);
+    left: calc(var(--hole) - 8px);
+    width: 16px;
+    height: 16px;
+    border: var(--thread) solid var(--red);
+    border-radius: 50%;
+    background: var(--ground);
+  }
+
+  .head,
+  h3 {
+    padding-left: calc(100% / 8 + 2px);
+  }
+
+  .lead {
+    margin-top: 16px;
+  }
+
+  h3 {
+    color: var(--ink-2);
+    font-size: 1rem;
+    font-weight: 500;
+  }
+
+  .tags {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+  }
+
+  .tags li {
+    position: relative;
+    z-index: 0;
+    display: flex;
+    align-items: center;
+    min-height: 58px;
+    padding: 10px 20px 10px calc(100% / 8 + 2px);
+    font-size: 1.125rem;
+    font-weight: 500;
+    filter: drop-shadow(0 0 1px #cdb89f);
+  }
+
+  /* Paper with a punched hole. The thread lies over the top half, then dives through. */
+  .tags li::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: 6px 29px 29px 6px;
+    background: var(--white);
+    mask: radial-gradient(circle 8px at var(--hole) 50%, #0000 97%, #000);
+  }
+
+  .seen .tags li::after {
+    content: '';
+    position: absolute;
+    top: -12px;
+    left: calc(var(--hole) - var(--thread) / 2);
+    width: var(--thread);
+    height: calc(50% + 12px);
+    background: var(--red);
+  }
+
+  .kept {
+    position: relative;
+    padding-left: calc(100% / 8 + 2px);
+  }
+
+  .kept h3 {
+    padding-left: 0;
+  }
+
+  .kept .tags li {
+    --hole: 26px;
+    padding-left: 52px;
+    color: var(--ink-2);
+  }
+
+  .kept .tags li::before {
+    background: var(--sand);
+  }
+
+  .small {
+    max-width: 48ch;
+    margin-top: 22px;
+  }
+
+  @media (min-width: 900px) {
+    .grid {
+      grid-template-columns: 1fr 1fr;
+      gap: 44px 0;
+    }
+
+    .head {
+      grid-column: 1 / -1;
+      max-width: 860px;
+    }
+
+    .head {
+      padding-left: calc(1168px / 8);
+    }
+
+    .seen {
+      --hole: 12.5%;
+    }
+
+    .seen :is(h3, .tags li) {
+      padding-left: 25%;
+    }
+
+    .kept {
+      padding-left: 44px;
+    }
+  }
+
+  @media (min-width: 900px) and (max-width: 1207px) {
+    .head {
+      padding-left: 12.5%;
+    }
+  }
+</style>

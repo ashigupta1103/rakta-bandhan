@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_functions/cloud_functions.dart' show FirebaseFunctionsException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/backend.dart';
@@ -98,7 +99,15 @@ class _LoginCodeScreenState extends State<LoginCodeScreen> {
       _startCountdown(wait);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A new code is on its way. The old one no longer works.')));
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyAuthError(e));
+      if (!mounted) return;
+      // Asked again inside the server's 30-second gap: wait out what's left.
+      final details = e is FirebaseFunctionsException ? e.details : null;
+      final retryAfter = details is Map ? (details['retryAfterS'] as num?)?.toInt() : null;
+      if (retryAfter != null && retryAfter > 0) {
+        _startCountdown(retryAfter);
+      } else {
+        setState(() => _error = friendlyAuthError(e));
+      }
     } finally {
       if (mounted) setState(() => _resending = false);
     }
@@ -146,6 +155,12 @@ class _LoginCodeScreenState extends State<LoginCodeScreen> {
                 ),
                 textAlign: TextAlign.center,
               ),
+              const SizedBox(height: 6),
+              const Text(
+                'Can’t find it? Check your spam or promotions folder.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.4),
+              ),
               const SizedBox(height: 28),
               CodeBoxes(controller: _code, focusNode: _focus, length: _length, hasError: _error != null, onCompleted: _verify),
               if (_error != null) ...[
@@ -174,7 +189,7 @@ class _LoginCodeScreenState extends State<LoginCodeScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'The code shows in the email’s subject line. Not there after a minute? Check Spam or Promotions. It works for 10 minutes.',
+                        'The code shows in the email’s subject line. It works for 10 minutes.',
                         style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.45),
                       ),
                     ),
@@ -190,7 +205,7 @@ class _LoginCodeScreenState extends State<LoginCodeScreen> {
 }
 
 /// Six digit boxes drawn over a single hidden TextField (the sign-in code
-/// and the phone check share it).
+/// and the development builds' simulated email check share it).
 class CodeBoxes extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;

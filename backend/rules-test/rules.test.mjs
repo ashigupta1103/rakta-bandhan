@@ -34,12 +34,14 @@ const verified = (uid) => env.authenticatedContext(uid, { email: `${uid}@example
 const codeLogin = (uid) => env.authenticatedContext(uid, { login: 'email_otp' }).firestore();
 const unverified = (uid) => env.authenticatedContext(uid, { email: `${uid}@example.com`, email_verified: false }).firestore();
 const anonymous = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } }).firestore();
+const signedOut = () => env.unauthenticatedContext().firestore();
 const requireEmailProof = () => seed((db) => setDoc(doc(db, 'config/features'), { email_verified_required: true }));
 const storageAs = (uid, verifiedEmail = true) =>
   env.authenticatedContext(uid, { email: `${uid}@example.com`, email_verified: verifiedEmail }).storage();
 
 const future = (days) => Timestamp.fromMillis(Date.now() + days * 86400000);
 const past = (days) => Timestamp.fromMillis(Date.now() - days * 86400000);
+const hoursAgo = (h) => Timestamp.fromMillis(Date.now() - h * 3600000);
 
 function donorDoc(extra = {}) {
   return {
@@ -71,8 +73,9 @@ function openRequest(extra = {}) {
     lat: 13.06,
     lng: 80.25,
     status: 'open',
-    created_at: Timestamp.fromMillis(Date.now() - 60000),
+    created_at: serverTimestamp(),
     expires_at: future(0.25),
+    purge_at: future(365),
     ...extra,
   };
 }
@@ -268,6 +271,140 @@ describe('username claims', () => {
   });
 });
 
+describe('raising a request', () => {
+  const raise = (extra) => addDoc(collection(verified('requester'), 'requests'), openRequest(extra));
+
+  test('the exact fields the app writes are accepted, with or without a username', async () => {
+    await assertSucceeds(raise({ requester_username: 'req_one' }));
+    await assertSucceeds(raise({ requester_username: null }));
+    await assertSucceeds(raise({ urgency: 'normal', units_needed: 10, blood_group: 'AB-' }));
+  });
+
+  test('extra or missing fields are refused', async () => {
+    await assertFails(raise({ notified_count: 50 }));
+    await assertFails(raise({ matched_donor_id: 'someone' }));
+    const { purge_at, ...noPurge } = openRequest();
+    await assertFails(addDoc(collection(verified('requester'), 'requests'), noPurge));
+    const { location_label, ...noPlace } = openRequest();
+    await assertFails(addDoc(collection(verified('requester'), 'requests'), noPlace));
+  });
+
+  test('values out of range are refused', async () => {
+    for (const bad of [
+      { blood_group: 'C+' }, { units_needed: 0 }, { units_needed: 11 }, { units_needed: 1.5 }, { units_needed: '2' },
+      { urgency: 'high' }, { lat: 51.5 }, { lng: -0.12 }, { lat: '13.06' }, { location_label: 'x'.repeat(201) },
+      { requester_name: 'x'.repeat(101) }, { requester_username: 42 }, { geohash: 'x'.repeat(13) },
+    ]) {
+      await assertFails(raise(bad), JSON.stringify(bad));
+    }
+  });
+
+  test('times: created_at is the server time, expires_at and purge_at are bounded', async () => {
+    await assertFails(raise({ created_at: hoursAgo(1) }));
+    await assertSucceeds(raise({ expires_at: future(1.2) }), 'a phone clock up to a day fast still works');
+    await assertFails(raise({ expires_at: future(1.3) }));
+    await assertFails(raise({ purge_at: future(10) }));
+    await assertFails(raise({ purge_at: future(500) }));
+    await assertFails(raise({ purge_at: '2027-01-01' }));
+  });
+});
+
+describe('request expiry and release', () => {
+  const expire = (uid = 'stranger') =>
+    updateDoc(doc(verified(uid), 'requests/r1'), { status: 'expired', expired_at: serverTimestamp() });
+
+  test('anyone may expire a request 6 hours after it was raised', async () => {
+    await seed((db) => setDoc(doc(db, 'requests/r1'), openRequest({ created_at: hoursAgo(7), expires_at: hoursAgo(1) })));
+    await assertSucceeds(expire());
+  });
+
+  test('a skewed phone clock cannot expire a request early', async () => {
+    await seed((db) => setDoc(doc(db, 'requests/r1'), openRequest({ created_at: hoursAgo(1), expires_at: hoursAgo(0.5) })));
+    await assertFails(expire());
+  });
+
+  test('a released request runs 6 hours from its release', async () => {
+    await seed((db) => setDoc(doc(db, 'requests/r1'), openRequest({ created_at: hoursAgo(10), released_at: hoursAgo(1), expires_at: hoursAgo(0.5) })));
+    await assertFails(expire());
+    await seed((db) => setDoc(doc(db, 'requests/r1'), openRequest({ created_at: hoursAgo(20), released_at: hoursAgo(7), expires_at: hoursAgo(1) })));
+    await assertSucceeds(expire());
+  });
+
+  test('expiring cannot change anything else', async () => {
+    await seed((db) => setDoc(doc(db, 'requests/r1'), openRequest({ created_at: hoursAgo(7), expires_at: hoursAgo(1) })));
+    await assertFails(updateDoc(doc(verified('stranger'), 'requests/r1'), { status: 'expired', location_label: 'Elsewhere' }));
+  });
+
+  /** The write Backend.releaseMatch makes. */
+  async function release(extra = {}) {
+    const db = verified('donor');
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'requests/r1'), {
+      status: 'open', matched_donor_id: null, matched_donor_name: null, matched_donor_username: deleteField(),
+      matched_at: null, released_at: serverTimestamp(), expires_at: future(0.25), ...extra,
+    });
+    batch.update(doc(db, 'donors/donor'), { active_request_id: null });
+    return batch.commit();
+  }
+  const seedMatch = () => seed(async (db) => {
+    await setDoc(doc(db, 'donors/donor'), donorDoc({ active_request_id: 'r1' }));
+    await setDoc(doc(db, 'requests/r1'), openRequest({ status: 'matched', matched_donor_id: 'donor', matched_donor_name: 'D', matched_at: hoursAgo(1) }));
+  });
+
+  test('the matched donor can back out with a server-stamped release', async () => {
+    await seedMatch();
+    await assertFails(release({ released_at: hoursAgo(2) }));
+    await assertFails(release({ expires_at: future(1.3) }));
+    await assertSucceeds(release({ expires_at: future(1.2) }));
+  });
+
+  test('someone else cannot release the donor', async () => {
+    await seedMatch();
+    await assertFails(updateDoc(doc(verified('stranger'), 'requests/r1'), {
+      status: 'open', matched_donor_id: null, released_at: serverTimestamp(), expires_at: future(0.25),
+    }));
+  });
+});
+
+describe('fields the app adds for this release', () => {
+  test('registration may record the accepted terms, and the donor the health declaration', async () => {
+    await assertSucceeds(register(verified('u1'), 'u1', 'donor_one', { terms_version: '2026-10', terms_accepted_at: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(verified('u1'), 'donors/u1'), { health_declared_at: serverTimestamp(), request_alerts: 'urgent' }));
+  });
+
+  test('a request can be reported', async () => {
+    await assertSucceeds(addDoc(collection(verified('u1'), 'reports'), {
+      reporter_uid: 'u1', reason: 'Looks like spam', kind: 'request', request_id: 'r1', status: 'new', created_at: serverTimestamp(),
+    }));
+    await assertFails(addDoc(collection(verified('u1'), 'reports'), { reporter_uid: 'u2', reason: 'x', kind: 'request' }));
+  });
+
+  test('chat, call and candidate docs may carry purge_at', async () => {
+    await seed((db) => setDoc(doc(db, 'requests/r1'), openRequest({ status: 'matched', matched_donor_id: 'donor' })));
+    const db = verified('donor');
+    await assertSucceeds(addDoc(collection(db, 'requests/r1/messages'), {
+      sender_uid: 'donor', kind: 'text', text: 'Hi', sent_at: serverTimestamp(), purge_at: future(180),
+    }));
+    await assertSucceeds(setDoc(doc(db, 'requests/r1/calls/c1'), {
+      caller_uid: 'donor', callee_uid: 'requester', status: 'ringing', purge_at: future(7),
+    }));
+    await assertSucceeds(addDoc(collection(db, 'requests/r1/calls/c1/caller_candidates'), { candidate: 'x', purge_at: future(7) }));
+  });
+
+  test('config/app is readable before sign-in; the other switches are not', async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, 'config/app'), { min_build: 12, store_url: 'https://play.google.com/store/apps/details?id=x' });
+      await setDoc(doc(db, 'config/features'), { server_jobs: true });
+    });
+    await assertSucceeds(getDoc(doc(signedOut(), 'config/app')));
+    await assertFails(getDoc(doc(signedOut(), 'config/features')));
+    await assertFails(getDocs(collection(signedOut(), 'config')));
+    await assertFails(setDoc(doc(signedOut(), 'config/app'), { min_build: 1 }));
+    await assertFails(setDoc(doc(verified('u1'), 'config/app'), { min_build: 1 }));
+    await assertSucceeds(getDoc(doc(verified('u1'), 'config/app')));
+  });
+});
+
 describe('community story editing', () => {
   test('authors edit only content and their own photo; moderation and attribution stay protected', async () => {
     await seed((db) => setDoc(doc(db, 'community_stories/story1'), { author_uid: 'u1', author_name: 'Donor', body: 'Original', topic: 'Other', created_at: past(1) }));
@@ -320,6 +457,43 @@ describe('90-day cooldown', () => {
   test('a donor can still edit their name while resting', async () => {
     await seed((db) => setDoc(doc(db, 'donors/u1'), donorDoc({ is_available: false, reactivation_scheduled_at: future(60) })));
     await assertSucceeds(updateDoc(doc(verified('u1'), 'donors/u1'), { name: 'New Name' }));
+  });
+
+  test('a donor cannot start a rest period shorter than 89 days', async () => {
+    await seed((db) => setDoc(doc(db, 'donors/u1'), donorDoc()));
+    const ref = doc(verified('u1'), 'donors/u1');
+    await assertFails(updateDoc(ref, { is_available: false, reactivation_scheduled_at: future(30) }));
+    await assertFails(updateDoc(ref, { is_available: false, reactivation_scheduled_at: future(88.9) }));
+    await assertSucceeds(updateDoc(ref, { is_available: false, reactivation_scheduled_at: future(89.1) }));
+  });
+
+  test('an old, ended rest period can be left in place by later edits', async () => {
+    await seed((db) => setDoc(doc(db, 'donors/u1'), donorDoc({ is_available: false, reactivation_scheduled_at: past(1) })));
+    await assertSucceeds(updateDoc(doc(verified('u1'), 'donors/u1'), { is_available: true, name: 'Back' }));
+  });
+
+  test('the donor completing a donation writes a 90-day rest period (Backend._writeDonorCompletion)', async () => {
+    await seed(async (db) => {
+      await setDoc(doc(db, 'donors/donor'), donorDoc({ active_request_id: 'r1' }));
+      await setDoc(doc(db, 'donors_public/donor'), { name: 'D', is_verified: false, is_available: true });
+      await setDoc(doc(db, 'requests/r1'), openRequest({ status: 'matched', matched_donor_id: 'donor', requester_confirmed_at: past(0.01) }));
+    });
+    const completion = (days) => {
+      const db = verified('donor');
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'requests/r1'), { donor_confirmed_at: serverTimestamp(), status: 'fulfilled', fulfilled_at: serverTimestamp() });
+      batch.update(doc(db, 'donors/donor'), {
+        last_donation_date: serverTimestamp(), is_available: false, active_request_id: null, reactivation_scheduled_at: future(days),
+      });
+      batch.update(doc(db, 'donors_public/donor'), { is_available: false, updated_at: serverTimestamp() });
+      batch.set(doc(db, 'donation_history/r1'), {
+        donor_id: 'donor', request_id: 'r1', donation_date: serverTimestamp(), confirmed_by: 'self',
+        hospital: 'Apollo Hospital, Greams Road', blood_group: 'O+',
+      });
+      return batch.commit();
+    };
+    await assertFails(completion(10));
+    await assertSucceeds(completion(90));
   });
 });
 
@@ -595,7 +769,7 @@ describe('chat', () => {
 describe('community posts', () => {
   const post = (uid, extra = {}) => ({
     author_uid: uid,
-    author_name: 'A',
+    author_username: 'donor_one',
     topic: 'Gratitude',
     body: 'Thank you to everyone who came.',
     created_at: serverTimestamp(),
@@ -604,6 +778,11 @@ describe('community posts', () => {
 
   test('a verified member can post, with a photo in their own folder', async () => {
     await assertSucceeds(addDoc(collection(verified('u1'), 'community_stories'), post('u1', { image_path: 'community/u1/p1.jpg', image_url: 'https://x' })));
+  });
+
+  test('a post never carries the author\'s real name', async () => {
+    await assertFails(addDoc(collection(verified('u1'), 'community_stories'), post('u1', { author_name: 'Real Name' })));
+    await assertSucceeds(addDoc(collection(verified('u1'), 'community_stories'), post('u1')));
   });
 
   test('a post cannot point at someone else\'s photo', async () => {

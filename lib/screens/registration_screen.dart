@@ -3,15 +3,18 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../services/backend.dart';
+import 'consent_screen.dart';
+import 'location_permission_screen.dart';
 import 'location_picker_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/blood_group_droplet.dart';
-import 'phone_verify_screen.dart';
 import 'login_screen.dart';
 import '../widgets/rb_icon.dart';
+import '../widgets/settings_snack_bar.dart';
 import '../widgets/username_field.dart';
 import '../services/usernames.dart';
 
@@ -62,7 +65,30 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   void initState() {
     super.initState();
     _whatsappController.text = widget.phoneNumber;
-    _useCurrentLocation(silent: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _locate(silent: true));
+  }
+
+  /// Explains first (LocationPermissionScreen) when the phone hasn't asked
+  /// yet, so the system dialog never appears unannounced; then fills in the
+  /// area from GPS.
+  Future<void> _locate({bool silent = false}) async {
+    LocationPermission permission;
+    try {
+      permission = await Geolocator.checkPermission();
+    } catch (_) {
+      return; // no location plugin (widget tests)
+    }
+    if (!mounted) return;
+    if (permission == LocationPermission.denied) {
+      final granted = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const LocationPermissionScreen()));
+      if (granted != true || !mounted) return;
+    } else if (permission == LocationPermission.deniedForever) {
+      if (!silent) {
+        ScaffoldMessenger.of(context).showSnackBar(openSettingsSnackBar('Location is off for Rakta Bandhan. Search for your area, pin it on the map, or allow location in settings.'));
+      }
+      return;
+    }
+    await _useCurrentLocation(silent: silent);
   }
 
   /// Same "detect and pre-fill" pattern as create_request_screen.dart —
@@ -204,9 +230,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       );
       if (!mounted) return;
       setState(() => _isSubmitting = false);
+      // The number is kept as typed; nothing checks it (see features.dart).
       Navigator.push(
         context,
-        MaterialPageRoute(builder: (context) => PhoneVerifyScreen(phone: whatsapp)),
+        MaterialPageRoute(builder: (context) => const ConsentScreen()),
       );
     } catch (e) {
       if (!mounted) return;
@@ -442,7 +469,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                     child: GestureDetector(
                       onTap: _locatingCurrent
                           ? null
-                          : () => _useCurrentLocation(),
+                          : () => _locate(),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -485,7 +512,12 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                     color: AppColors.textPrimaryWarm,
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 4),
+                const Text(
+                  'Choose the group from your donor card or lab report. The hospital will test it again.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
+                ),
+                const SizedBox(height: 10),
 
                 // Blood group grid — droplet token, matching Create Request.
                 GridView.count(

@@ -30,15 +30,25 @@
          have. Photos are taken with the phone's own camera app (image_picker),
          which needs no permission. -->
     <uses-permission android:name="android.permission.CAMERA" tools:node="remove"/>
+    <!-- Do Not Disturb access: declared by the call plugin, never used by its
+         code or ours. Calls and urgent alerts follow the phone's ringer mode. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" tools:node="remove"/>
+    <!-- Saving the donation certificate to the gallery (gal) on Android 10 and
+         older; newer versions need no permission. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
     <!-- No ads: Firebase Analytics must not collect the Advertising ID (keeps
          the Play Data safety answer "Advertising ID: not collected" true). -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove"/>
     <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove"/>
+    <!-- allowBackup off: a restored backup would carry an old sign-in and push
+         token onto a new phone. -->
     <application
         android:label="Rakta Bandhan"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:requestLegacyExternalStorage="true">
         <!-- Push notifications (FCM): small status-bar icon, accent colour, and
              the channel used when a message names none. Channels are created
              in MainActivity.kt. -->
@@ -72,6 +82,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
+            android:screenOrientation="portrait"
             android:taskAffinity=""
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

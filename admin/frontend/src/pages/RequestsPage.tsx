@@ -121,6 +121,12 @@ export default function RequestsPage() {
                         <Badge variant={STATUS_VARIANT[req.status] || 'secondary'} className="capitalize">
                           {req.status}
                         </Badge>
+                        {req.auto_completed && (
+                          <p className="text-xs text-amber-600 mt-1" title="Closed automatically after 48 h with one confirmation; check it">
+                            auto · {req.auto_completed === 'donor_only' ? 'donor confirmed' : 'requester confirmed'}
+                          </p>
+                        )}
+                        {req.cancel_reason && <p className="text-xs text-muted-foreground mt-1">{req.cancel_reason}</p>}
                       </TableCell>
                       <TableCell>
                         <span className="text-xs text-muted-foreground font-mono">{req.requester_uid?.slice(0, 8)}…</span>

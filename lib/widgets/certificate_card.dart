@@ -133,6 +133,8 @@ class DonationCertificateCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     const Text('Platform by Almmatix', style: TextStyle(fontSize: 10, color: AppColors.mutedInk)),
+                    const SizedBox(height: 4),
+                    const Text('Issued by the Rakta Bandhan app. Not a medical record.', style: TextStyle(fontSize: 9.5, color: AppColors.mutedInk)),
                   ],
                 ),
               ),

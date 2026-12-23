@@ -73,6 +73,10 @@ export interface BloodRequest extends DocumentData {
   fulfilled_at?: { toDate: () => Date };
   created_at?: { toDate: () => Date };
   expires_at?: { toDate: () => Date };
+  /** Set by resolveStuckMatches when only one side confirmed within 48 h. */
+  auto_completed?: 'donor_only' | 'requester_only';
+  /** Why a request was closed without a donation: 'limit' | 'banned' | 'admin' | 'requester_gone'. */
+  cancel_reason?: string;
 }
 
 export interface Hospital extends DocumentData {
@@ -141,6 +145,8 @@ export interface AbuseReport extends DocumentData {
   reporter_uid: string;
   reported_uid: string;
   request_id: string;
+  /** 'story' (community post), 'request' (an open request from the feed), else a chat/call report. */
+  kind?: string;
   /** Set when a community post (not a chat) was reported. */
   story_id?: string;
   reason: string;
@@ -153,11 +159,18 @@ export interface AbuseReport extends DocumentData {
 export interface CommunityStory extends DocumentData {
   id: string;
   author_uid: string;
+  author_username?: string;
+  /** Legacy: new posts carry only the username. */
   author_name?: string;
   topic?: string;
   body: string;
   is_hidden?: boolean;
   created_at?: { toDate: () => Date };
+}
+
+/** How a post's author is shown: @username, the legacy name, or a placeholder. */
+export function storyAuthor(s: CommunityStory): string {
+  return s.author_username ? `@${s.author_username}` : s.author_name || 'A donor';
 }
 
 export interface Announcement extends DocumentData {
@@ -383,6 +396,22 @@ export async function fetchConversation(requestId: string) {
 export async function fetchStory(storyId: string) {
   const snap = await getDoc(doc(db, 'community_stories', storyId));
   return snap.exists() ? ({ ...snap.data(), id: snap.id } as CommunityStory) : null;
+}
+
+export async function fetchRequest(requestId: string) {
+  const snap = await getDoc(doc(db, 'requests', requestId));
+  return snap.exists() ? ({ ...snap.data(), id: snap.id } as DocumentData & { id: string }) : null;
+}
+
+/**
+ * Registered members a broadcast reaches: the FCM topic is every signed-in
+ * phone (or one blood group's), available or not. count() costs ~1 read per
+ * 1,000 donors instead of downloading them.
+ */
+export async function countBroadcastAudience(bloodGroup?: string) {
+  let q = query(collection(db, 'donors_public'));
+  if (bloodGroup) q = query(q, where('blood_group', '==', bloodGroup));
+  return (await getCountFromServer(q)).data().count;
 }
 
 /** Everything still waiting on an admin; drives the sidebar badges. */
@@ -720,6 +749,17 @@ export function useAdminActions() {
       await logAudit('DELETE_DONOR', { uid: donorId, name });
     });
 
+  /** Closes a reported or stuck request; the requester sees it as closed by the team. */
+  const cancelRequest = (requestId: string) =>
+    run(async () => {
+      await updateDoc(doc(db, 'requests', requestId), {
+        status: 'cancelled',
+        cancel_reason: 'admin',
+        cancelled_at: serverTimestamp(),
+      });
+      await logAudit('CANCEL_REQUEST', { uid: requestId });
+    });
+
   /** Removes a request outright — spam, duplicate or test postings. */
   const deleteRequest = (requestId: string) =>
     run(async () => {
@@ -769,15 +809,9 @@ export function useAdminActions() {
     title: string;
     body: string;
     bloodGroup?: string;
-    availableOnly?: boolean;
   }) =>
     run(async () => {
-      let q = query(collection(db, 'donors_public'));
-      if (params.bloodGroup) q = query(q, where('blood_group', '==', params.bloodGroup));
-      if (params.availableOnly) q = query(q, where('is_available', '==', true));
-      // count() aggregation: ~1 read per 1,000 donors instead of downloading
-      // every matching donor document just to count them.
-      const targeted = (await getCountFromServer(q)).data().count;
+      const targeted = await countBroadcastAudience(params.bloodGroup);
 
       const ref = await addDoc(collection(db, 'broadcasts'), {
         title: params.title.trim().slice(0, 80),
@@ -1076,6 +1110,7 @@ export function useAdminActions() {
     toggleHospitalVerified,
     deleteHospital,
     broadcastNotification,
+    cancelRequest,
     setIssueStatus,
     deleteIssueReport,
     setInquiryStatus,

@@ -105,7 +105,7 @@ class _WordRiddleScreenState extends State<WordRiddleScreen> {
         centerTitle: false,
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+        padding: EdgeInsets.fromLTRB(20, 4, 20, 28 + MediaQuery.paddingOf(context).bottom),
         children: [
           _progress(),
           const SizedBox(height: 18),

@@ -1,6 +1,6 @@
 # Rakta Bandhan
 
-A Flutter blood-donation app for India. A requester raises a request, compatible nearby donors are notified, one donor accepts, both talk through in-app chat or call, and both sides confirm the donation. A service project of Madras Cosmos Charitable Trust and Chennai Capital Trust (the Rotary Clubs of Madras Cosmos and Chennai Capital). Android first, then iOS; it also builds for web.
+A Flutter blood-donation app for India. A requester raises a request, compatible nearby donors are notified, one donor accepts, both talk through in-app chat or call, and both sides confirm the donation. A service project of Madras Cosmos Charitable Trust (Rotary Club of Madras Cosmos). Android first, then iOS; it also builds for web.
 
 ## Repository layout
 

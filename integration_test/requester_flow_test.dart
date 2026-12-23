@@ -74,6 +74,7 @@ void main() {
     });
     await fsSet('donors/$_donorUid', {'active_request_id': reqPath.split('/').last, 'name': 'Arjun K'});
     await waitFor(t, find.text('Track request'), why: 'donor found screen', timeout: const Duration(seconds: 60));
+    await tapWhenReady(t, find.text('Got it')); // meeting-safely sheet, once per install
     await snap(t, '22_donor_found');
     await tapWhenReady(t, find.text('Track request'));
     await waitFor(t, find.text('Message'), why: 'tracking screen with a donor');

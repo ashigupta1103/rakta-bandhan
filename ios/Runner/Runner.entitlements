@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Push notifications (FCM via APNs). Signing sets "production" for
+	     TestFlight / App Store builds. The App ID needs the Push Notifications
+	     capability. -->
+	<key>aps-environment</key>
+	<string>development</string>
+	<!-- Urgent requests and incoming calls are sent as time-sensitive, so they
+	     break through Focus / scheduled summaries. The App ID needs the
+	     Time Sensitive Notifications capability. -->
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
+</dict>
+</plist>

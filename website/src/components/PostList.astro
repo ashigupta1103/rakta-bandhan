@@ -1,0 +1,73 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { formatDate } from '../lib/site';
+
+interface Props {
+  posts: CollectionEntry<'blog'>[];
+  /** Heading level of each title. */
+  level?: 'h2' | 'h3';
+}
+const { posts, level: Title = 'h3' } = Astro.props;
+---
+
+<ul class="posts">
+  {
+    posts.map((p) => (
+      <li>
+        <a href={`/blog/${p.id}`}>
+          <Title class="title">{p.data.title}</Title>
+          <p>{p.data.description}</p>
+          <p class="small">
+            {p.data.topic}, <time datetime={p.data.published.toISOString().slice(0, 10)}>{formatDate(p.data.published)}</time>
+          </p>
+        </a>
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  li {
+    border-top: 1px solid var(--border);
+  }
+
+  li:last-child {
+    border-bottom: 1px solid var(--border);
+  }
+
+  a {
+    display: grid;
+    gap: 6px 48px;
+    padding-block: 26px;
+    text-decoration: none;
+  }
+
+  .title {
+    font: 600 clamp(1.5rem, 2.7vw, 2rem) / 1.2 var(--serif);
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+    text-decoration: underline transparent 2px;
+    text-underline-offset: 0.16em;
+    transition: text-decoration-color 160ms ease;
+  }
+
+  a:hover .title {
+    text-decoration-color: var(--red);
+  }
+
+  p {
+    max-width: 52ch;
+    color: var(--ink-2);
+  }
+
+  @media (min-width: 900px) {
+    a {
+      grid-template-columns: 6fr 5fr;
+      padding-block: 32px;
+    }
+
+    .title {
+      grid-row: span 2;
+    }
+  }
+</style>

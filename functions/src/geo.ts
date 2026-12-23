@@ -50,10 +50,16 @@ export function distanceKm(lat1: number, lng1: number, lat2: number, lng2: numbe
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+/** How far a request's alert reaches; the app's feed uses the same radii. */
+export function alertRadiusKm(urgency: unknown): number {
+  return urgency === 'critical' ? 40 : urgency === 'urgent' ? 25 : 15;
+}
+
 /**
  * Every geohash cell of [precision] that overlaps the square around a
  * circle of [radiusKm] — each becomes one `[cell, cell~)` range query.
- * Precision 4 cells are ~39 × 20 km, so a 25 km radius needs about a dozen.
+ * Precision 4 cells are ~39 × 20 km, so a 25 km radius needs about a dozen
+ * and the 40 km critical radius about two dozen.
  */
 export function cellsCovering(lat: number, lng: number, radiusKm: number, precision = 4): string[] {
   const lngBits = Math.ceil((5 * precision) / 2);

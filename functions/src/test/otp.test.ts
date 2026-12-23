@@ -75,6 +75,7 @@ test('the email shows the code in the subject and body', () => {
   assert.match(m.subject, /^012345 /);
   assert.match(m.text, /012 345/);
   assert.match(m.html, /012 345/);
+  assert.doesNotMatch(m.text + m.html, /Chennai Capital/, 'the project is Rotary Club of Madras Cosmos only');
 });
 
 test('the review allow-list is parsed from a comma list and drops anything that is not an email', () => {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/backend.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -20,10 +21,20 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
   final _searchController = TextEditingController();
   String _query = '';
 
+  static const _alertsQuestion = 'Not getting alerts?';
+  static const _alertsLink = 'https://dontkillmyapp.com';
+
   static const _faqs = [
     (
       'How does verification work?',
-      'Signing in only needs a one-time code sent to your email — no password, no document. The green "Verified" badge on your profile is separate: an administrator reviews your profile and marks it verified by hand.',
+      'Signing in only needs a one-time code sent to your email — no password, no document. The green "ID checked" badge on your profile is separate: an administrator looks at the ID you uploaded and marks it by hand. It is not a medical check.',
+    ),
+    (
+      _alertsQuestion,
+      '1. Allow notifications: phone Settings › Apps › Rakta Bandhan › Notifications.\n'
+          '2. Battery: set Rakta Bandhan to "No restrictions" or "Unrestricted" so the phone doesn’t put it to sleep.\n'
+          '3. On Xiaomi / Redmi, Realme, Oppo, Vivo and OnePlus phones, also allow auto-start for Rakta Bandhan.\n'
+          'Each phone brand names these settings differently; the guide below shows the steps for yours.',
     ),
     (
       'Who can see my number?',
@@ -64,6 +75,10 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
     (
       'How do I report an issue?',
       'Use "Report an issue" below. It goes straight to the admin team\'s inbox.',
+    ),
+    (
+      'How do I remove my testimonial?',
+      'Use "Report an issue" below, choose "Something else" and say which testimonial is yours. The team removes it within 72 hours.',
     ),
     (
       'Is this app a substitute for emergency medical services?',
@@ -193,6 +208,12 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
                                       if (_expanded == i) ...[
                                         const SizedBox(height: 10),
                                         Text(_filtered[i].$2, style: AppTextStyles.display(fontSize: 15, height: 1.55, color: const Color(0xFF3D2523))),
+                                        if (_filtered[i].$1 == _alertsQuestion)
+                                          TextButton(
+                                            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                                            onPressed: () => launchUrl(Uri.parse(_alertsLink), mode: LaunchMode.externalApplication),
+                                            child: const Text('Steps for your phone (dontkillmyapp.com)'),
+                                          ),
                                       ],
                                     ],
                                   ),

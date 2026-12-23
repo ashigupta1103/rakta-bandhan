@@ -4,7 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import * as logger from 'firebase-functions/logger';
 import { auth, db, isEmulator, messaging } from './app';
 import { sendMail, SMTP_URL } from './mailer';
-import { supportContent, supportDeliveryMode } from './support-content';
+import { ChannelResult, deliveryState, supportContent, supportDeliveryMode } from './support-content';
 
 const ENABLE_SUPPORT_DELIVERY = defineBoolean('ENABLE_SUPPORT_DELIVERY', { default: false });
 
@@ -24,18 +24,38 @@ export const onReplyCreated = onDocumentCreated({ document: 'support_replies/{id
     return true;
   });
   if (!claimed) return;
+  let user;
   try {
-    const user = await auth.getUser(data.to_uid);
-    if (user.disabled) { await reply.ref.update({ delivery_state: 'account-disabled' }); return; }
-    if (user.email) await sendMail(user.email, supportContent(data.body));
-    const token = (await db.doc(`donors/${data.to_uid}`).get()).get('fcm_token');
-    if (typeof token === 'string' && token) {
-      await messaging.send({ token, notification: { title: 'Rakta Bandhan support', body: 'You have a reply. Open My reports to read it.' },
-        data: { type: 'support_reply', source_id: String(data.source_id ?? '') }, android: { notification: { channelId: 'general' } } });
-    }
-    await reply.ref.update({ delivery_state: 'sent', delivered_at: FieldValue.serverTimestamp() });
+    user = await auth.getUser(data.to_uid);
   } catch (e) {
     logger.warn('support delivery failed', { id: reply.id, code: (e as { code?: string }).code ?? 'delivery-failed' });
     await reply.ref.update({ delivery_state: 'failed' });
+    return;
   }
+  if (user.disabled) { await reply.ref.update({ delivery_state: 'account-disabled' }); return; }
+  // Push first, email second, each on its own: a missing mail service must not cost the push.
+  const attempt = async (channel: string, send: () => Promise<boolean>): Promise<ChannelResult> => {
+    try {
+      return (await send()) ? 'sent' : 'skipped';
+    } catch (e) {
+      logger.warn('support delivery failed', { id: reply.id, channel, code: (e as { code?: string }).code ?? 'delivery-failed' });
+      return 'failed';
+    }
+  };
+  const push = await attempt('push', async () => {
+    const token = (await db.doc(`donors/${data.to_uid}`).get()).get('fcm_token');
+    if (typeof token !== 'string' || !token) return false;
+    await messaging.send({ token, notification: { title: 'Rakta Bandhan support', body: 'You have a reply. Open My reports to read it.' },
+      data: { type: 'support_reply', source_id: String(data.source_id ?? '') }, android: { notification: { channelId: 'general' } } });
+    return true;
+  });
+  const email = await attempt('email', async () => {
+    if (!user.email) return false;
+    await sendMail(user.email, supportContent(data.body));
+    return true;
+  });
+  await reply.ref.update({
+    delivery_state: deliveryState(push, email), push_state: push, email_state: email,
+    ...(push === 'sent' || email === 'sent' ? { delivered_at: FieldValue.serverTimestamp() } : {}),
+  });
 });

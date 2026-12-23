@@ -22,6 +22,7 @@ import {
   useCommunityStories,
   useImpactCounter,
   useAdminActions,
+  storyAuthor,
   type Announcement,
   type Testimonial,
   type TestimonialSubmission,
@@ -424,7 +425,7 @@ export default function ContentPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <p className="text-sm font-medium">
-                    {s.author_name || 'A donor'}
+                    {storyAuthor(s)}
                     {s.topic ? ` · ${s.topic}` : ''}
                   </p>
                   {s.is_hidden && <Badge variant="warning">Hidden</Badge>}
@@ -436,7 +437,7 @@ export default function ContentPage() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => setStoryHidden(s.id, !s.is_hidden, s.author_name)}
+                  onClick={() => setStoryHidden(s.id, !s.is_hidden, storyAuthor(s))}
                 >
                   {s.is_hidden ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
                 </Button>
@@ -446,7 +447,7 @@ export default function ContentPage() {
                   className="text-red-600"
                   onClick={() => {
                     if (confirm('Delete this story? This cannot be undone — hiding it is reversible.'))
-                      deleteStory(s.id, s.author_name);
+                      deleteStory(s.id, storyAuthor(s));
                   }}
                 >
                   <Trash2 className="w-3.5 h-3.5" />

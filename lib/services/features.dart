@@ -2,17 +2,17 @@
 // and works on the free Firebase (Spark) plan: Firestore data, chat, calls,
 // photos (Cloudflare R2) and the TURN relay.
 
-/// Emailed 6-digit sign-in code. It needs the Cloud Functions (Blaze plan)
-/// and an email sender, so until both exist sign-in is email + password and
-/// the "check your email" step after sign-up is a labelled simulation. After
-/// the upgrade, build with `--dart-define=EMAIL_CODE_LIVE=true`.
+/// Emailed 6-digit sign-in code (`requestLoginCode` / `verifyLoginCode`,
+/// Cloud Functions on the Blaze plan). The store build is made with
+/// `--dart-define=EMAIL_CODE_LIVE=true`. Without the flag (development
+/// builds) sign-in is email + password and the "check your email" step after
+/// sign-up is a labelled simulation.
 const kEmailCodeLive = bool.fromEnvironment('EMAIL_CODE_LIVE');
 
-/// The email check after sign-up has no email sender behind it yet, so its
-/// screen is a labelled simulation too: nothing is sent, nothing is proven.
+/// Development builds only (see [kEmailCodeLive]): the simulated email check
+/// sends nothing and proves nothing.
 const kSimulatedEmailCode = '123456';
 
-/// The phone-number check has no SMS / WhatsApp / Truecaller provider behind
-/// it yet, so its screen is a labelled simulation: it sends nothing and
-/// verifies nothing. Replace the screen's internals when a provider exists.
-const kSimulatedPhoneCode = '246810';
+// The mobile number is collected at registration and never checked: there is
+// no SMS / WhatsApp / Truecaller provider, so no screen asks for a code and
+// nothing in the app calls the number "verified".

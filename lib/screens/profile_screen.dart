@@ -9,6 +9,7 @@ import '../theme/app_text_styles.dart';
 import '../widgets/app_header.dart';
 import '../widgets/blood_group_droplet.dart';
 import '../widgets/donation_journey.dart';
+import '../widgets/health_declaration_sheet.dart';
 import '../widgets/urgent_alert_toggle.dart';
 import '../widgets/logout_flow.dart';
 import '../widgets/pulsing_dot.dart';
@@ -145,7 +146,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  Future<void> _setAvailability(bool value) async {
+  /// The first time a donor switches availability on, they tick the health
+  /// self-declaration first; after that it is a plain switch.
+  Future<void> _setAvailability(bool value, {required bool healthDeclared}) async {
+    if (value && !healthDeclared) {
+      final ok = await HealthDeclarationSheet.show(context, title: 'Before you become available', confirmLabel: 'I’m available to donate');
+      if (!ok || !mounted) return;
+      Backend.instance.recordHealthDeclaration().catchError((_) {});
+    }
     setState(() => _pendingAvailability = value);
     try {
       await Backend.instance.setAvailability(value);
@@ -206,7 +214,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const RbSectionLabel('Available to donate'),
                     RbListGroup(
                       children: [
-                        _availabilityCard(isAvailable: isAvailable, resting: resting, reactivateAt: reactivateAt),
+                        _availabilityCard(isAvailable: isAvailable, resting: resting, reactivateAt: reactivateAt, healthDeclared: data['health_declared_at'] != null),
                         const UrgentAlertToggle(asCard: false),
                       ],
                     ),
@@ -308,7 +316,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     _chip(
                       leading: RbIcon(isVerified ? RbGlyph.verified : RbGlyph.clock, size: 13, color: isVerified ? AppColors.successText : AppColors.goldDeep),
-                      text: isVerified ? 'Verified' : 'Verification pending',
+                      text: isVerified ? 'ID checked' : 'Verification pending',
                       bg: isVerified ? AppColors.warmGreenBg : AppColors.goldTint,
                       fg: isVerified ? AppColors.successText : AppColors.goldDeep,
                     ),
@@ -411,7 +419,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       );
 
-  Widget _availabilityCard({required bool isAvailable, required bool resting, required DateTime? reactivateAt}) {
+  Widget _availabilityCard({required bool isAvailable, required bool resting, required DateTime? reactivateAt, required bool healthDeclared}) {
     final saving = _pendingAvailability != null;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 13, 12, 13),
@@ -444,7 +452,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           if (saving) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.8)),
           // Locked off during the 90-day rest period.
-          RbSwitch(value: isAvailable, onChanged: resting || saving ? null : _setAvailability),
+          RbSwitch(value: isAvailable, onChanged: resting || saving ? null : (v) => _setAvailability(v, healthDeclared: healthDeclared)),
         ],
       ),
     );

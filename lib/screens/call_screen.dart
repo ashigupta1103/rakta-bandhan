@@ -5,14 +5,17 @@ import 'package:flutter/material.dart';
 import '../services/backend.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../services/alert_sound.dart';
 import '../services/call_service.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/identity_disc.dart';
 import '../widgets/pressable.dart';
 import '../widgets/ring_field.dart';
+import '../widgets/settings_snack_bar.dart';
 import 'chat_screen.dart';
 import '../widgets/rb_icon.dart';
 
@@ -82,6 +85,8 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
   ActiveCall? _call;
   _Stage _stage = _Stage.starting;
   String? _failure;
+  /// The failure was the microphone permission: offer the settings page.
+  bool _micDenied = false;
   String? _noAnswerReason;
   CallPhase? _lastPhase;
 
@@ -121,6 +126,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         setState(() {
           _stage = _Stage.failed;
           _failure = e.toString();
+          _micDenied = true;
         });
       }
     } catch (_) {
@@ -128,6 +134,7 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
         setState(() {
           _stage = _Stage.failed;
           _failure = 'Couldn’t start the call. Check your connection — or send a message, it arrives the moment they open the app.';
+          _micDenied = false;
         });
       }
     }
@@ -433,6 +440,15 @@ class _CallScreenState extends State<CallScreen> with SingleTickerProviderStateM
               style: const TextStyle(fontSize: 13, color: AppColors.onEmberMuted, height: 1.45),
             ),
             const SizedBox(height: 16),
+            if (_micDenied) ...[
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(foregroundColor: AppColors.onEmber, side: const BorderSide(color: AppColors.onEmberOutline)),
+                onPressed: () => Geolocator.openAppSettings(),
+                icon: const RbIcon(RbGlyph.settings, size: 15),
+                label: const Text('Open settings'),
+              ),
+              const SizedBox(height: 10),
+            ],
           ] else ...[
             Text(
               'Leave a message — it’s waiting for $_firstName the moment they open the app.',
@@ -496,8 +512,11 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
       final status = snap.data()?['status'];
       if (status != 'ringing' && !_busy && mounted) {
         AlertSound.incomingCall.stop();
+        final messenger = ScaffoldMessenger.of(context);
         Navigator.of(context).pop();
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Missed call from ${incoming.callerName}')));
+        // Answered from this phone's own call button (both called at once).
+        if (CallService.instance.active?.callId == incoming.callId) return;
+        messenger.showSnackBar(SnackBar(content: Text('Missed call from ${incoming.callerName}')));
       }
     });
   }
@@ -529,7 +548,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> with SingleTick
     } on CallMicrophoneException catch (e) {
       await CallService.instance.decline(incoming);
       navigator.pop();
-      messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+      messenger.showSnackBar(openSettingsSnackBar(e.toString()));
     } catch (_) {
       navigator.pop();
       messenger.showSnackBar(const SnackBar(content: Text('This call has already ended.')));
@@ -608,17 +627,20 @@ class _EmberField extends StatelessWidget {
   const _EmberField({required this.child});
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: double.infinity,
-    decoration: const BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment(-0.25, -1),
-        end: Alignment(0.25, 1),
-        colors: [AppColors.gradientEmberStart, AppColors.gradientEmberMid, AppColors.gradientEmberEnd],
-        stops: [0, 0.6, 1],
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+    value: AppTheme.systemBarsOnDark,
+    child: Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment(-0.25, -1),
+          end: Alignment(0.25, 1),
+          colors: [AppColors.gradientEmberStart, AppColors.gradientEmberMid, AppColors.gradientEmberEnd],
+          stops: [0, 0.6, 1],
+        ),
       ),
+      child: child,
     ),
-    child: child,
   );
 }
 

@@ -4,6 +4,7 @@ import '../theme/app_colors.dart';
 import '../widgets/startup_ad_screen.dart';
 import 'entry_route.dart';
 import 'login_screen.dart';
+import 'update_required_screen.dart';
 
 /// Branded launch — a deliberate brand reveal, not a loading screen.
 ///
@@ -23,6 +24,7 @@ import 'login_screen.dart';
 ///
 /// Routing precedence — the approved entry flow is Splash -> Login -> OTP
 /// -> Registration (design/v3_updated/Rakta Bandhan Redesign.dc.html, "Entry"):
+///   build older than config/app.min_build -> UpdateRequiredScreen
 ///   has donor profile -> MainNavigationScreen
 ///   no profile         -> LoginScreen
 class SplashScreen extends StatefulWidget {
@@ -60,26 +62,35 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _prepare() async {
+    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     // Resolve the destination concurrently with the decode — no reason to
     // make navigation wait on Firestore reads it doesn't need the logo for.
     final destinationFuture = _resolveDestination();
+    // Forced update (config/app.min_build), signed in or not; fails open.
+    final updateFuture = requiredUpdateUrl();
 
     await precacheImage(_logoImage, context);
     if (!mounted) return;
     setState(() => _assetReady = true);
 
-    await _controller.forward();
+    if (reduceMotion) {
+      _controller.value = 1; // the settled mark, no scale/slide reveal
+    } else {
+      await _controller.forward();
+    }
     // Hold the fully-revealed mark — a brand moment, not a blip.
     await Future.delayed(const Duration(milliseconds: 550));
 
-    final next = await destinationFuture;
+    final storeUrl = await updateFuture;
+    final next = storeUrl == null ? await destinationFuture : UpdateRequiredScreen(storeUrl: storeUrl);
     if (!mounted) return;
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 400),
-        // Startup ad slot (max 3s) sits between the splash and the destination.
-        pageBuilder: (routeContext, primaryAnimation, secondaryAnimation) => StartupAdScreen(next: next),
+        // Startup ad slot (only with a sponsor, max 3s) sits between the
+        // splash and the destination; never in front of a forced update.
+        pageBuilder: (routeContext, primaryAnimation, secondaryAnimation) => storeUrl == null ? StartupAdScreen(next: next) : next,
         transitionsBuilder: (routeContext, animation, secondaryAnimation, child) =>
             FadeTransition(opacity: animation, child: child),
       ),

@@ -1,0 +1,5 @@
+/app / 301
+/app/* / 301
+/faq /support 301
+/contact /support 301
+/partners /partner 301

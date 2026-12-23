@@ -50,4 +50,18 @@ for (const request of await db.getAll(...[...ids].map((id) => db.doc(`requests/$
   assert.equal(request.get('matched_donor_phone'), undefined);
 }
 console.log('✓ dry-run migration, 410-record backfill, exact search, cursor pages and legacy phone cleanup');
+
+// One-time name strip: posts lose author_name, the public listing keeps only a first name.
+await db.doc('community_stories/strip_1').set({ author_uid: 'u1', author_name: 'Asha Kumar', author_username: 'asha', body: 'x' });
+await db.doc('donors_public/strip_1').set({ name: '  Asha Kumar Rao ', is_available: true });
+await db.doc('donors_public/strip_2').set({ name: 'Ravi', is_available: true });
+const strip = (...args) => execFileSync(process.execPath, [fileURLToPath(new URL('../scripts/strip-names.mjs', import.meta.url)), '--emulator', ...args], { encoding: 'utf8', env: process.env });
+strip();
+assert.equal((await db.doc('community_stories/strip_1').get()).get('author_name'), 'Asha Kumar', 'dry run does not write');
+strip('--apply');
+assert.equal((await db.doc('community_stories/strip_1').get()).get('author_name'), undefined);
+assert.equal((await db.doc('community_stories/strip_1').get()).get('author_username'), 'asha');
+assert.equal((await db.doc('donors_public/strip_1').get()).get('name'), 'Asha');
+assert.equal((await db.doc('donors_public/strip_2').get()).get('name'), 'Ravi');
+console.log('✓ strip-names: dry run first, then author_name removed and public names cut to the first word');
 process.exit(0);

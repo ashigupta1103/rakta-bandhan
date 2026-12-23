@@ -23,7 +23,9 @@ import {
   INBOX_STATUSES,
   INBOX_STATUS_LABELS,
   fetchConversation,
+  fetchRequest,
   fetchStory,
+  storyAuthor,
   type InboxStatus,
   type AbuseReport,
   type CommunityStory,
@@ -144,7 +146,7 @@ function StoryPanel({ storyId }: { storyId: string }) {
       ) : (
         <>
           <p className="text-xs text-muted-foreground">
-            Reported post by {story.author_name || 'a member'}
+            Reported post by {storyAuthor(story)}
             {story.is_hidden ? ' · currently hidden' : ''}
           </p>
           <p className="text-sm whitespace-pre-wrap rounded-md border border-border p-3">{story.body}</p>
@@ -154,7 +156,7 @@ function StoryPanel({ storyId }: { storyId: string }) {
               variant="outline"
               disabled={actionLoading}
               onClick={async () => {
-                await setStoryHidden(story.id, !story.is_hidden, story.author_name);
+                await setStoryHidden(story.id, !story.is_hidden, storyAuthor(story));
                 refresh();
               }}
             >
@@ -168,13 +170,64 @@ function StoryPanel({ storyId }: { storyId: string }) {
               disabled={actionLoading}
               onClick={async () => {
                 if (!confirm('Delete this post? This cannot be undone.')) return;
-                await deleteStory(story.id, story.author_name);
+                await deleteStory(story.id, storyAuthor(story));
                 refresh();
               }}
             >
               <Trash2 className="w-3.5 h-3.5" /> Delete post
             </Button>
           </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** An open request a donor reported from the feed, with close-it right there. */
+function RequestPanel({ requestId }: { requestId: string }) {
+  const [request, setRequest] = useState<DocumentData | null | undefined>(undefined);
+  const { cancelRequest, actionLoading } = useAdminActions();
+  const refresh = () => fetchRequest(requestId).then(setRequest).catch(() => setRequest(null));
+
+  useEffect(() => {
+    let live = true;
+    fetchRequest(requestId)
+      .then((r) => live && setRequest(r))
+      .catch(() => live && setRequest(null));
+    return () => {
+      live = false;
+    };
+  }, [requestId]);
+
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      {request === undefined ? (
+        <p className="text-sm text-muted-foreground">Loading request…</p>
+      ) : request === null ? (
+        <p className="text-sm text-muted-foreground">This request no longer exists.</p>
+      ) : (
+        <>
+          <p className="text-sm">
+            <span className="font-bold text-primary">{request.blood_group}</span> · {request.units_needed} unit(s) ·{' '}
+            {request.urgency} · <span className="capitalize">{request.status}</span>
+          </p>
+          <p className="text-sm text-muted-foreground">{request.location_label}</p>
+          <Sender uid={request.requester_uid} label="Requester" />
+          {(request.status === 'open' || request.status === 'matched') && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-red-600"
+              disabled={actionLoading}
+              onClick={async () => {
+                if (!confirm('Close this request? Donors stop seeing it and the requester sees it as closed by the team.')) return;
+                await cancelRequest(requestId);
+                refresh();
+              }}
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Close request
+            </Button>
+          )}
         </>
       )}
     </div>
@@ -323,7 +376,7 @@ export default function InboxPage() {
       {show('abuse') && visibleAbuseReports.length > 0 && (
         <section className="space-y-3">
           <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            <ShieldAlert className="w-3.5 h-3.5" /> Chat &amp; call reports
+            <ShieldAlert className="w-3.5 h-3.5" /> Chat, call, post &amp; request reports
           </h2>
           {visibleAbuseReports.map((report) => {
             const status = statusOf(report.status);
@@ -333,11 +386,13 @@ export default function InboxPage() {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium">{report.reason}</p>
                     <Sender uid={report.reporter_uid} />
-                    {!report.story_id && <Sender uid={report.reported_uid} label="Reported" />}
+                    {!report.story_id && report.kind !== 'request' && <Sender uid={report.reported_uid} label="Reported" />}
                     <p className="text-xs text-muted-foreground font-mono mt-0.5">
                       {report.story_id
                         ? <>community post {report.story_id}</>
-                        : <>reported {report.reported_uid} · request {report.request_id}</>}
+                        : report.kind === 'request'
+                          ? <>open request {report.request_id}</>
+                          : <>reported {report.reported_uid} · request {report.request_id}</>}
                     </p>
                     {report.details && (
                       <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">{report.details}</p>
@@ -382,6 +437,8 @@ export default function InboxPage() {
                 </div>
                 {report.story_id ? (
                   <StoryPanel storyId={report.story_id} />
+                ) : report.kind === 'request' ? (
+                  <RequestPanel requestId={report.request_id} />
                 ) : report.request_id ? (
                   <ChatContext report={report} />
                 ) : null}

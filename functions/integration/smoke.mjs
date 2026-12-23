@@ -44,9 +44,14 @@ const req = await db.collection('requests').add({
   location_label: 'Apollo Hospital, Greams Road', lat: 13.06, lng: 80.25, geohash: 'tf2ez1111', status: 'open',
   created_at: FieldValue.serverTimestamp(), expires_at: Timestamp.fromMillis(Date.now() + 3600e3),
 });
-await sleep(4000);
-assert.equal((await req.get()).data().status, 'open');
-console.log('✔ onRequestCreated ran without errors');
+const created = await waitFor(async () => {
+  const d = (await req.get()).data();
+  return 'notified_count' in d ? d : null;
+}, 'fan-out finished');
+assert.equal(created.status, 'open');
+assert.equal(created.notified_count, 0, 'nothing is sent from the emulator');
+assert.equal(created.expires_at.toMillis(), created.created_at.toMillis() + 6 * 3600e3, 'expires_at comes from the server clock');
+console.log('✔ onRequestCreated ran: expires_at reset from created_at, notified_count recorded');
 
 // 3. Request update → onRequestUpdated handles a match without throwing.
 await req.update({ status: 'matched', matched_donor_id: 'd1', matched_donor_name: 'Donor' });
@@ -72,7 +77,9 @@ assert.equal((await db.doc('donors_public/d1').get()).data().is_available, false
 const history = await db.collection('donation_history').where('request_id', '==', req.id).get();
 assert.equal(history.size, 1, 'exactly one donation record');
 assert.equal(history.docs[0].id, req.id);
-console.log('✔ completion applied the donor cooldown once, at completion');
+const restEnds = history.docs[0].get('donation_date').toMillis() + 90 * 86400e3;
+await waitFor(async () => (await db.doc('donors/d1').get()).get('reactivation_scheduled_at').toMillis() === restEnds, 'rest period from the record time');
+console.log('✔ completion applied the donor cooldown once, at completion, timed from the donation record');
 
 // 4. The Impact counter moves server-side only once config/features.server_jobs is on
 //    (the free plan has no functions, so until then the app keeps it itself).
@@ -97,6 +104,52 @@ counted = await waitFor(async () => {
   return d.donations_this_month === 2 ? d : null;
 }, 'impact counter incremented');
 console.log('✔ onRequestUpdated moves the Impact counter, once per completed donation, when server jobs are on');
+
+// 5. Limits: a third live request, or a sixth in a day, is cancelled before any fan-out.
+const raise = (uid, extra = {}) => db.collection('requests').add({
+  requester_uid: uid, requester_name: 'L', blood_group: 'O+', units_needed: 1, urgency: 'normal',
+  location_label: 'Apollo Hospital', lat: 13.06, lng: 80.25, geohash: 'tf2ez1111', status: 'open',
+  created_at: FieldValue.serverTimestamp(), expires_at: Timestamp.fromMillis(Date.now() + 3600e3), ...extra,
+});
+const settled = (ref) => waitFor(async () => {
+  const d = (await ref.get()).data();
+  return d.status === 'cancelled' || 'notified_count' in d ? d : null;
+}, 'request handled');
+const first = await raise('limit-a');
+await settled(first);
+await settled(await raise('limit-a'));
+const third = await settled(await raise('limit-a'));
+assert.equal(third.status, 'cancelled');
+assert.equal(third.cancel_reason, 'limit');
+for (let i = 0; i < 5; i++) {
+  await db.collection('requests').add({ requester_uid: 'limit-b', status: 'expired', created_at: Timestamp.fromMillis(Date.now() - (i + 1) * 3600e3) });
+}
+const sixth = await settled(await raise('limit-b'));
+assert.equal(sixth.cancel_reason, 'limit');
+assert.equal('notified_count' in sixth, false, 'no fan-out for a refused request');
+console.log('✔ onRequestCreated refuses a third live request and a sixth in a day');
+
+// 6. A released request starts fresh: server-timed window, no leftovers from the last donor.
+await first.update({
+  status: 'matched', matched_donor_id: 'd9', matched_at: Timestamp.now(), nudged_donor_at: Timestamp.now(),
+  donor_confirmed_at: Timestamp.now(), chat_closed_by: 'd9', last_message: { text: 'old' },
+});
+const oldMessage = first.collection('messages').doc('old');
+const oldCall = first.collection('calls').doc('old');
+await oldMessage.set({ kind: 'text', text: 'last donor', sender_uid: 'd9', sent_at: Timestamp.now() });
+await oldCall.set({ caller_uid: 'd9', callee_uid: 'r1', status: 'ended', created_at: Timestamp.now() });
+await oldCall.collection('caller_candidates').doc('c').set({ candidate: 'x' });
+await sleep(1500);
+await first.update({ status: 'open', matched_donor_id: null, matched_at: null, released_at: FieldValue.serverTimestamp(), expires_at: Timestamp.fromMillis(Date.now() + 30 * 3600e3) });
+const reopened = await waitFor(async () => {
+  const d = (await first.get()).data();
+  return 'nudged_donor_at' in d ? null : d;
+}, 'reopened request reset');
+assert.ok(Math.abs(reopened.expires_at.toMillis() - (Date.now() + 6 * 3600e3)) < 60e3, 'expires_at reset to 6 h from now');
+for (const field of ['donor_confirmed_at', 'chat_closed_by', 'last_message']) assert.equal(field in reopened, false, field);
+await waitFor(async () => ((await oldMessage.get()).exists || (await oldCall.get()).exists ? null : true), 'last match chat cleared');
+assert.equal((await oldCall.collection('caller_candidates').get()).size, 0, 'call candidates cleared');
+console.log('✔ onRequestUpdated resets a reopened request for the next donor and clears the last chat');
 
 console.log('\nAll function smoke checks passed.');
 process.exit(0);

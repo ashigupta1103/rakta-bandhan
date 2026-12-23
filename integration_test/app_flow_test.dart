@@ -12,6 +12,7 @@ import 'package:integration_test/integration_test.dart';
 import 'package:rakta_bandhan/main.dart' as app;
 import 'package:rakta_bandhan/services/backend.dart' show encodeGeohash;
 import 'package:rakta_bandhan/services/push_service.dart';
+import 'package:rakta_bandhan/widgets/health_declaration_sheet.dart' show healthDeclarationItems;
 
 import 'support.dart';
 
@@ -71,6 +72,12 @@ void main() {
     await waitFor(t, find.text('Accept & help'));
     await snap(t, '05_request_detail');
     await tapWhenReady(t, find.text('Accept & help'));
+    // Health self-declaration: every box, then "Yes, I will go".
+    for (final item in healthDeclarationItems) {
+      await tapWhenReady(t, find.text(item));
+    }
+    await tapWhenReady(t, find.text('Yes, I will go'));
+    await tapWhenReady(t, find.text('Got it')); // meeting-safely sheet, once per install
     await waitFor(t, find.text('View contact details'), why: 'accept success');
     await snap(t, '06_accepted');
     await tapWhenReady(t, find.text('View contact details'));

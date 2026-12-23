@@ -137,8 +137,8 @@ String? fsString(Map<String, dynamic>? doc, String field) => doc?['fields']?[fie
 // ------------------------------------------------------------------- sign-up
 
 /// Free-plan sign-in, start to finish: create an account, pass the (simulated)
-/// email check, register a profile, pass the (simulated) phone check and the consent
-/// screen. Ends on the main screen; returns the new account's uid.
+/// email check, register a profile, then the consent and "Turn on alerts"
+/// screens. Ends on the main screen; returns the new account's uid.
 Future<String> signUpAndRegister(
   WidgetTester t, {
   required String email,
@@ -183,11 +183,7 @@ Future<String> signUpAndRegister(
   await tapWhenReady(t, find.widgetWithText(ElevatedButton, 'Complete registration'));
   await snap(t, '03c_after_register_tap');
 
-  // The phone check is a labelled simulation (code 246810).
-  await waitFor(t, find.text('Check your number'), why: 'phone check', timeout: const Duration(seconds: 60));
-  await snap(t, '03c2_phone_check');
-  await t.enterText(find.byType(TextField).first, '246810');
-  await waitFor(t, find.text('I agree, continue'), why: 'consent screen', timeout: const Duration(seconds: 30));
+  await waitFor(t, find.text('I agree, continue'), why: 'consent screen', timeout: const Duration(seconds: 60));
   await snap(t, '03d_consent');
   await tapWhenReady(t, find.byType(Checkbox));
   await tapWhenReady(t, find.text('I agree, continue'));

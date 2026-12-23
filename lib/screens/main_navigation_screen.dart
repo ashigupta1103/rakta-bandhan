@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import '../services/backend.dart';
 import '../services/chat_service.dart';
 import '../services/push_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/live_events_host.dart';
+import '../widgets/notifications_off_notice.dart';
 import 'community_screen.dart';
 import 'find_donors_screen.dart';
 import 'profile_screen.dart';
@@ -32,11 +32,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   @override
   void initState() {
     super.initState();
-    // Push token + topics for this signed-in phone (asks for notification
-    // permission the first time). Needs the blood group for its topic.
-    Backend.instance.myDonorDoc().then((snap) {
-      PushService.instance.registerDevice(bloodGroup: snap.data()?['blood_group'] as String?);
-    }).catchError((_) {});
+    // Push token + topics for this signed-in phone, on every start (and on
+    // every return to the foreground, from PushService). Never prompts:
+    // TurnOnAlertsScreen asks for permission.
+    PushService.instance.registerDevice();
   }
 
   final List<Widget> _screens = const [
@@ -68,9 +67,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       body: LiveEventsHost(child: IndexedStack(index: _currentIndex, children: _screens)),
       // Unread messages put a dot on the Request tab (where the Messages
       // inbox lives), so a reply is noticed from any tab.
-      bottomNavigationBar: StreamBuilder<int>(
-        stream: _unread,
-        builder: (context, snap) => _bottomNav(requestHasUnread: (snap.data ?? 0) > 0),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // "Alerts are off" strip, on the Request tab only; empty while
+          // notifications are allowed.
+          if (_currentIndex == 0) const NotificationsOffNotice(),
+          StreamBuilder<int>(
+            stream: _unread,
+            builder: (context, snap) => _bottomNav(requestHasUnread: (snap.data ?? 0) > 0),
+          ),
+        ],
       ),
     );
   }

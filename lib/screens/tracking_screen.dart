@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/backend.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
@@ -8,6 +9,7 @@ import '../widgets/place_link.dart';
 import '../widgets/rb_ui.dart';
 import '../widgets/confirm_sheet.dart';
 import '../widgets/identity_disc.dart';
+import '../widgets/meeting_safely_sheet.dart';
 import '../widgets/step_tracker.dart';
 import 'call_screen.dart';
 import 'cancel_confirm_screen.dart';
@@ -37,7 +39,8 @@ class TrackingScreen extends StatefulWidget {
 class _TrackingScreenState extends State<TrackingScreen> {
   bool _cancelling = false;
   bool _confirming = false;
-  Stream<Map<String, dynamic>?> get _doc => Backend.instance.requestStream(widget.requestId);
+  bool _safetyShown = false;
+  late final Stream<Map<String, dynamic>?> _doc = Backend.instance.requestStream(widget.requestId);
 
   /// Requester's half of the two-sided completion ("I received it").
   Future<void> _confirmReceived(String donorName) async {
@@ -53,11 +56,13 @@ class _TrackingScreenState extends State<TrackingScreen> {
     try {
       final closed = await Backend.instance.requesterConfirmDonation(widget.requestId);
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(closed ? 'Donation completed. Thank you for using Rakta Bandhan.' : 'Thanks. We’ve asked $donorName to confirm as well.'),
       ));
     } catch (e) {
       if (!mounted) return;
+      HapticFeedback.heavyImpact();
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_confirmError(e))));
     } finally {
       if (mounted) setState(() => _confirming = false);
@@ -152,6 +157,13 @@ class _TrackingScreenState extends State<TrackingScreen> {
             final isFulfilled = status == 'fulfilled';
             final isTerminalBad = status == 'cancelled' || status == 'expired';
             final canCancel = status == 'open' || status == 'matched';
+            final note = requestOutcomeNote(data, forRequester: true);
+            if (status == 'matched' && !_safetyShown) {
+              _safetyShown = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) MeetingSafelySheet.showOnce(context);
+              });
+            }
 
             final steps = [
               const TrackerStep(label: 'Submitted', sub: 'Request created', status: StepStatus.done, icon: RbGlyph.send),
@@ -208,6 +220,10 @@ class _TrackingScreenState extends State<TrackingScreen> {
                   ),
                   const SizedBox(height: 14),
                   Align(alignment: Alignment.centerLeft, child: _statusPill(status)),
+                  if (note != null && !isTerminalBad) ...[
+                    const SizedBox(height: 12),
+                    Text(note, style: const TextStyle(fontSize: 13, color: AppColors.ink2, height: 1.45)),
+                  ],
                   const SizedBox(height: 22),
                   RbCard(
                     padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
@@ -333,9 +349,10 @@ class _TrackingScreenState extends State<TrackingScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              status == 'cancelled'
-                                  ? 'You cancelled this request.'
-                                  : 'No donor was found in time — matching stopped. You can create a new request.',
+                              note ??
+                                  (status == 'cancelled'
+                                      ? 'You cancelled this request.'
+                                      : 'No donor was found in time — matching stopped. You can create a new request.'),
                               style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.4),
                             ),
                           ),
@@ -399,4 +416,4 @@ class _TrackingScreenState extends State<TrackingScreen> {
 /// Honest failure text for a confirmation that didn't save.
 String _confirmError(Object e) => e is StateError
     ? e.message
-    : 'Your confirmation wasn’t saved. Check your connection and try again.';
+    : Backend.actionError(e, 'Your confirmation wasn’t saved. Check your connection and try again.');

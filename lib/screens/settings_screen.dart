@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../services/account_service.dart';
 import '../services/backend.dart';
 import '../services/features.dart';
+import '../services/urgent_alert_service.dart';
 import '../widgets/confirm_sheet.dart';
 import '../widgets/logout_flow.dart';
 import '../widgets/rb_ui.dart';
@@ -17,8 +18,9 @@ import '../widgets/rb_icon.dart';
 /// Settings & privacy — same grouped rows as My Page, one destructive
 /// treatment.
 ///
-/// - Notifications: the opt-in urgent-request ring (same field as My Page)
-///   and a shortcut to the phone's own notification settings.
+/// - Notifications: the opt-in urgent-request ring (same field as My Page),
+///   which request pushes to get (`request_alerts`), and a shortcut to the
+///   phone's own notification settings.
 /// - What others can see: a plain statement of what is and isn't shared.
 ///   (An old "show my exact address" switch was removed — it was saved on
 ///   the device but nothing ever read it.)
@@ -192,6 +194,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           RbListGroup(
             children: [
               const UrgentAlertToggle(asCard: false),
+              const RequestAlertsRow(),
               RbRow(
                 icon: RbGlyph.bell,
                 tone: RbTone.gold,
@@ -253,23 +256,99 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _smallSpinner() => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2));
 }
 
+/// Settings › Request alerts: all requests (default), urgent and critical
+/// only, or none. Saved to `donors/{uid}.request_alerts`, which the push
+/// functions read.
+class RequestAlertsRow extends StatelessWidget {
+  const RequestAlertsRow({super.key});
+
+  static const labels = {'all': 'All requests', 'urgent': 'Urgent and critical only', 'off': 'Off'};
+
+  Future<void> _choose(BuildContext context, String current) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text('Request alerts', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: AppColors.ink)),
+              const SizedBox(height: 4),
+              const Text(
+                'Urgent alerts ring; other requests arrive as normal notifications. Between 10 pm and 7 am, normal requests arrive silently.',
+                style: TextStyle(fontSize: 12.5, color: AppColors.ink2, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              for (final MapEntry(:key, :value) in labels.entries)
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => Navigator.pop(sheet, key),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(value, style: const TextStyle(fontSize: 15, color: AppColors.ink))),
+                        if (key == current) const RbIcon(RbGlyph.check, size: 18, color: AppColors.brandRed),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || picked == current) return;
+    try {
+      await UrgentAlertService.instance.setRequestAlerts(picked);
+    } catch (_) {
+      messenger.showSnackBar(const SnackBar(content: Text('Could not update. Please try again.')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<Map<String, dynamic>?>(
+      stream: Backend.instance.myDonorDocStream().map((s) => s.data()),
+      builder: (context, snap) {
+        final current = labels.containsKey(snap.data?['request_alerts']) ? snap.data!['request_alerts'] as String : 'all';
+        return RbRow(
+          icon: current == 'off' ? RbGlyph.bellOff : RbGlyph.megaphone,
+          tone: RbTone.neutral,
+          title: 'Request alerts',
+          subtitle: labels[current],
+          onTap: snap.hasData ? () => _choose(context, current) : null,
+        );
+      },
+    );
+  }
+}
+
 /// What other people can and cannot see about you. Kept separate and
 /// worded from the other person's point of view so it reads in seconds.
-/// Matches the data model: `donors_public` (name, username, blood group,
-/// availability, ~1 km area) is shared; phone, exact location, photo and ID
-/// proof stay private.
+/// Matches the data model: `donors_public` (first name, username, blood
+/// group, availability, ID-checked badge, ~1 km area) is shared, and requests
+/// carry the requester's and matched donor's names; phone (unless shared in a
+/// matched chat), exact location, photo and ID proof stay private.
 class PrivacyVisibility extends StatelessWidget {
   const PrivacyVisibility({super.key});
 
   static const canSee = [
-    (RbGlyph.person, 'Your name and username', 'Shown on your donor listing and on requests you make or accept.'),
+    (RbGlyph.person, 'Your first name and username', 'Your donor listing shows only these, with an “ID checked” badge once your ID is checked.'),
+    (RbGlyph.page, 'Your name on requests', 'Requests you raise or accept show your name.'),
     (RbGlyph.droplet, 'Your blood group and availability', 'Shown to people looking for donors.'),
     (RbGlyph.pin, 'Your neighbourhood', 'Rounded to about 1 km. Never an exact address.'),
     (RbGlyph.message, 'Chats and calls', 'Only the person you’re matched with. Calls are never recorded.'),
   ];
 
   static const cannotSee = [
-    (RbGlyph.hangUp, 'Your phone number', 'Never shown to anyone. You see only its last three digits.'),
+    (RbGlyph.hangUp, 'Your phone number', 'Hidden unless you tap “Share my number” in a matched chat. You see only its last three digits.'),
     (RbGlyph.pin, 'Your exact location', 'Kept private. Only the rounded neighbourhood is shared.'),
     (RbGlyph.photo, 'Your profile photo', 'Visible only to you.'),
     (RbGlyph.idCard, 'Your ID proof', 'Seen only by the verification team, then deleted.'),

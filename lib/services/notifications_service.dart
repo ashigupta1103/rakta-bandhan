@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'backend.dart';
 
 enum NotificationKind { request, match, cancellation, expiration, donationConfirmed }
@@ -28,14 +29,41 @@ class AppNotification {
   });
 }
 
-/// A snapshot of the notification feed: whether notifications are enabled
-/// (OS permission / user preference) and the items to show when they are.
+/// A snapshot of the notification feed, newest first. [latestAt] is when
+/// the newest item happened (null when empty) — the bell's unread dot.
 @immutable
 class NotificationsFeed {
-  final bool enabled;
   final List<AppNotification> items;
+  final DateTime? latestAt;
 
-  const NotificationsFeed({required this.enabled, required this.items});
+  const NotificationsFeed({required this.items, this.latestAt});
+}
+
+/// When this phone last opened Notifications. Kept on the device (no reads,
+/// no writes): the bell shows a dot while the feed has something newer.
+abstract final class NotificationsSeen {
+  static const _key = 'rb_notifications_seen_at';
+  static final seenAt = ValueNotifier<DateTime?>(null);
+  static bool _loaded = false;
+
+  static Future<void> load() async {
+    if (_loaded) return;
+    _loaded = true;
+    try {
+      final ms = (await SharedPreferences.getInstance()).getInt(_key);
+      if (ms != null && seenAt.value == null) seenAt.value = DateTime.fromMillisecondsSinceEpoch(ms);
+    } catch (_) {}
+  }
+
+  static Future<void> markSeen() async {
+    final now = DateTime.now();
+    seenAt.value = now;
+    try {
+      await (await SharedPreferences.getInstance()).setInt(_key, now.millisecondsSinceEpoch);
+    } catch (_) {}
+  }
+
+  static bool hasUnseen(DateTime? latest, DateTime? seen) => latest != null && (seen == null || latest.isAfter(seen));
 }
 
 /// Notification feed (see [FirestoreNotificationsService]).
@@ -107,8 +135,9 @@ class FirestoreNotificationsService implements NotificationsService {
           AppNotification(
             id: '${docId}_fulfilled',
             kind: NotificationKind.donationConfirmed,
-            title: 'Thanks for donating!',
-            body: '${data['matched_donor_name'] ?? 'Your donor'} confirmed the donation.',
+            // The requester didn't donate: no "thanks for donating" here.
+            title: 'Donation completed',
+            body: '${data['matched_donor_name'] ?? 'Your donor'} helped.',
             time: timeAgo(at),
             requestId: docId,
           ),
@@ -162,7 +191,7 @@ class FirestoreNotificationsService implements NotificationsService {
         for (final doc in asDonor!.docs) _fromDonorDoc(doc),
       ].whereType<(AppNotification, DateTime)>().toList()
         ..sort((a, b) => b.$2.compareTo(a.$2));
-      controller.add(NotificationsFeed(enabled: true, items: [for (final e in entries) e.$1]));
+      controller.add(NotificationsFeed(items: [for (final e in entries) e.$1], latestAt: entries.isEmpty ? null : entries.first.$2));
     }
 
     final subA = Backend.instance.myRequestsStream().listen((s) {

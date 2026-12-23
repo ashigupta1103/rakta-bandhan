@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/backend.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/blood_group_droplet.dart';
 import '../widgets/confirm_sheet.dart';
@@ -51,10 +53,11 @@ class _MatchContactScreenState extends State<MatchContactScreen> {
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Released. The request is open to other donors again.')));
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+      HapticFeedback.heavyImpact();
       setState(() => _releasing = false);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not release this request. Please try again.')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(Backend.actionError(e, 'Could not release this request. Please try again.'))));
     }
   }
 
@@ -71,6 +74,7 @@ class _MatchContactScreenState extends State<MatchContactScreen> {
     try {
       final completed = await Backend.instance.donorConfirmDonation(widget.requestId);
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
       if (completed) {
         Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => const DonationConfirmScreen()));
         return;
@@ -80,6 +84,7 @@ class _MatchContactScreenState extends State<MatchContactScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Thank you. Your confirmation is saved — we’ve asked the requester to confirm too.')));
     } catch (e) {
       if (!mounted) return;
+      HapticFeedback.heavyImpact();
       setState(() => _markingDonated = false);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_confirmError(e))));
     }
@@ -87,125 +92,129 @@ class _MatchContactScreenState extends State<MatchContactScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.gradientEmberStart,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment(-0.25, -1),
-            end: Alignment(0.25, 1),
-            colors: [AppColors.gradientEmberStart, AppColors.gradientEmberMid, AppColors.gradientEmberEnd],
-            stops: [0, 0.68, 1],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.systemBarsOnDark,
+      child: Scaffold(
+        backgroundColor: AppColors.gradientEmberStart,
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(-0.25, -1),
+              end: Alignment(0.25, 1),
+              colors: [AppColors.gradientEmberStart, AppColors.gradientEmberMid, AppColors.gradientEmberEnd],
+              stops: [0, 0.68, 1],
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: StreamBuilder<Map<String, dynamic>?>(
-            stream: _doc,
-            builder: (context, requestSnap) {
-              if (requestSnap.hasError) {
-                return _centerNote('Couldn’t load this request. Check your connection and go back to try again.');
-              }
-              if (requestSnap.connectionState == ConnectionState.waiting) {
-                return const Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onEmberAccent));
-              }
-              final request = requestSnap.data;
-              if (request == null) return _centerNote('This request no longer exists.');
-              final bloodGroup = request['blood_group'] as String? ?? '';
-              final name = request['requester_name'] as String? ?? 'Requester';
-              final first = name.trim().isEmpty ? 'The requester' : name.trim().split(RegExp(r'\s+')).first;
-              final requesterUid = request['requester_uid'] as String? ?? '';
-              final status = request['status'] as String? ?? 'matched';
-              final myUid = Backend.instance.currentUser?.uid;
-              final isLive = status == 'matched' && request['matched_donor_id'] == myUid;
-              final iConfirmed = request['donor_confirmed_at'] != null;
-              final theyConfirmed = request['requester_confirmed_at'] != null;
-              final busy = _markingDonated || _releasing;
-              if (_lastStatus == 'matched' && status == 'fulfilled' && iConfirmed && !_markingDonated && request['matched_donor_id'] == myUid) {
-                // The requester just completed it: apply this donor's side
-                // (the rest period and the donation record) now rather than
-                // at their next visit to My Page, then say thank you.
-                final navigator = Navigator.of(context);
-                WidgetsBinding.instance.addPostFrameCallback((_) async {
-                  await Backend.instance.completeMyDonationIfConfirmed().catchError((_) => false);
-                  if (mounted) navigator.pushReplacement(MaterialPageRoute(builder: (_) => const DonationConfirmScreen()));
-                });
-              }
-              _lastStatus = status;
+          child: SafeArea(
+            child: StreamBuilder<Map<String, dynamic>?>(
+              stream: _doc,
+              builder: (context, requestSnap) {
+                if (requestSnap.hasError) {
+                  return _centerNote('Couldn’t load this request. Check your connection and go back to try again.');
+                }
+                if (requestSnap.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onEmberAccent));
+                }
+                final request = requestSnap.data;
+                if (request == null) return _centerNote('This request no longer exists.');
+                final bloodGroup = request['blood_group'] as String? ?? '';
+                final name = request['requester_name'] as String? ?? 'Requester';
+                final first = name.trim().isEmpty ? 'The requester' : name.trim().split(RegExp(r'\s+')).first;
+                final requesterUid = request['requester_uid'] as String? ?? '';
+                final status = request['status'] as String? ?? 'matched';
+                final myUid = Backend.instance.currentUser?.uid;
+                final isLive = status == 'matched' && request['matched_donor_id'] == myUid;
+                final iConfirmed = request['donor_confirmed_at'] != null;
+                final theyConfirmed = request['requester_confirmed_at'] != null;
+                final busy = _markingDonated || _releasing;
+                if (_lastStatus == 'matched' && status == 'fulfilled' && iConfirmed && !_markingDonated && request['matched_donor_id'] == myUid) {
+                  // The requester just completed it: apply this donor's side
+                  // (the rest period and the donation record) now rather than
+                  // at their next visit to My Page, then say thank you.
+                  final navigator = Navigator.of(context);
+                  WidgetsBinding.instance.addPostFrameCallback((_) async {
+                    await Backend.instance.completeMyDonationIfConfirmed().catchError((_) => false);
+                    if (mounted) navigator.pushReplacement(MaterialPageRoute(builder: (_) => const DonationConfirmScreen()));
+                  });
+                }
+                _lastStatus = status;
 
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(
-                      tooltip: 'Back',
-                      icon: const RbIcon(RbGlyph.back, color: AppColors.onEmberStrong),
-                      onPressed: () => Navigator.pop(context),
+                return ListView(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        tooltip: 'Back',
+                        icon: const RbIcon(RbGlyph.back, color: AppColors.onEmberStrong),
+                        onPressed: () => Navigator.pop(context),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  Center(child: MatchPair(peerName: name, bloodGroup: bloodGroup)),
-                  const SizedBox(height: 8),
-                  Text(
-                    switch (status) {
-                      'cancelled' => 'Request cancelled',
-                      'fulfilled' => 'Donation recorded',
-                      _ => 'You’re connected',
-                    },
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.onEmberEyebrow),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    status == 'matched' ? '$name needs your help' : name,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.display(fontSize: 26, color: AppColors.onEmberStrong, height: 1.2),
-                  ),
-                  const SizedBox(height: 18),
-                  _requestPanel(request, bloodGroup),
-                  const SizedBox(height: 18),
-                  if (isLive) ...[
-                    ContactActions(requestId: widget.requestId, peerUid: requesterUid, peerName: name),
-                    const SizedBox(height: 22),
-                    _confirmTracker(first: first, iConfirmed: iConfirmed, theyConfirmed: theyConfirmed),
-                    const SizedBox(height: 12),
-                    if (!iConfirmed)
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.onEmberStrong,
-                          side: const BorderSide(color: AppColors.onEmberOutline),
-                          minimumSize: const Size.fromHeight(48),
-                        ),
-                        onPressed: busy ? null : _markDonated,
-                        icon: _markingDonated
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onEmber))
-                            : const RbIcon(RbGlyph.verified, size: 16),
-                        label: Text(theyConfirmed ? 'Confirm my donation' : 'I’ve donated — confirm'),
-                      ),
-                    if (!iConfirmed)
-                      TextButton(
-                        onPressed: busy ? null : _release,
-                        child: Text(_releasing ? 'Releasing…' : 'I can’t make it', style: const TextStyle(fontSize: 13.5, color: AppColors.onEmberFaint)),
-                      ),
-                  ] else ...[
+                    const SizedBox(height: 4),
+                    Center(child: MatchPair(peerName: name, bloodGroup: bloodGroup)),
+                    const SizedBox(height: 8),
                     Text(
-                      status == 'cancelled'
-                          ? '$first no longer needs this donation. Thank you for stepping up.'
-                          : 'This match is finished. Your conversation is kept as a record.',
+                      switch (status) {
+                        'cancelled' => 'Request cancelled',
+                        'fulfilled' => 'Donation recorded',
+                        _ => 'You’re connected',
+                      },
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13.5, color: AppColors.onEmberMuted, height: 1.5),
+                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.onEmberEyebrow),
                     ),
-                    const SizedBox(height: 14),
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(foregroundColor: AppColors.onEmber, side: const BorderSide(color: AppColors.onEmberOutline)),
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(requestId: widget.requestId))),
-                      icon: const RbIcon(RbGlyph.message, size: 15),
-                      label: const Text('View conversation'),
+                    const SizedBox(height: 8),
+                    Text(
+                      status == 'matched' ? '$name needs your help' : name,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.display(fontSize: 26, color: AppColors.onEmberStrong, height: 1.2),
                     ),
+                    const SizedBox(height: 18),
+                    _requestPanel(request, bloodGroup),
+                    const SizedBox(height: 18),
+                    if (isLive) ...[
+                      ContactActions(requestId: widget.requestId, peerUid: requesterUid, peerName: name),
+                      const SizedBox(height: 22),
+                      _confirmTracker(first: first, iConfirmed: iConfirmed, theyConfirmed: theyConfirmed),
+                      const SizedBox(height: 12),
+                      if (!iConfirmed)
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.onEmberStrong,
+                            side: const BorderSide(color: AppColors.onEmberOutline),
+                            minimumSize: const Size.fromHeight(48),
+                          ),
+                          onPressed: busy ? null : _markDonated,
+                          icon: _markingDonated
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.onEmber))
+                              : const RbIcon(RbGlyph.verified, size: 16),
+                          label: Text(theyConfirmed ? 'Confirm my donation' : 'I’ve donated — confirm'),
+                        ),
+                      if (!iConfirmed)
+                        TextButton(
+                          onPressed: busy ? null : _release,
+                          child: Text(_releasing ? 'Releasing…' : 'I can’t make it', style: const TextStyle(fontSize: 13.5, color: AppColors.onEmberFaint)),
+                        ),
+                    ] else ...[
+                      Text(
+                        requestOutcomeNote(request, forRequester: false) ??
+                            (status == 'cancelled'
+                                ? '$first no longer needs this donation. Thank you for stepping up.'
+                                : 'This match is finished. Your conversation is kept as a record.'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13.5, color: AppColors.onEmberMuted, height: 1.5),
+                      ),
+                      const SizedBox(height: 14),
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(foregroundColor: AppColors.onEmber, side: const BorderSide(color: AppColors.onEmberOutline)),
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(requestId: widget.requestId))),
+                        icon: const RbIcon(RbGlyph.message, size: 15),
+                        label: const Text('View conversation'),
+                      ),
+                    ],
                   ],
-                ],
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -300,4 +309,4 @@ class _MatchContactScreenState extends State<MatchContactScreen> {
 /// Honest failure text for a confirmation that didn't save.
 String _confirmError(Object e) => e is StateError
     ? e.message
-    : 'Your confirmation wasn’t saved. Check your connection and try again.';
+    : Backend.actionError(e, 'Your confirmation wasn’t saved. Check your connection and try again.');

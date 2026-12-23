@@ -56,6 +56,9 @@ dependencies:
   # Push-permission prompt + device token today; the Blaze push functions
   # deliver to this token later. Pinned to the firebase_core 3.x train.
   firebase_messaging: ^15.2.10
+  # Crash reports from release phone builds (stack traces and device model,
+  # no personal data). Pinned to the firebase_core 3.x train.
+  firebase_crashlytics: ^4.3.10
   # In-app voice calls (peer-to-peer audio, Firestore signalling).
   flutter_webrtc: ^1.6.2
   # Looping ring/chime for incoming calls and urgent-request alerts.
@@ -101,6 +104,9 @@ flutter:
     - assets/sounds/incoming_call.wav
     # About › Our team: member photos and logo.
     - assets/images/
+    # Barlow + Newsreader (OFL), bundled so the first screen never waits on
+    # Google's font servers; google_fonts finds them by file name.
+    - assets/google_fonts/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

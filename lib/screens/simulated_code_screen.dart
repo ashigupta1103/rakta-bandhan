@@ -8,11 +8,10 @@ import 'login_code_screen.dart' show CodeBoxes;
 
 /// A "we sent you a code" step that sends nothing.
 ///
-/// SIMULATION: used for the email check after sign-up and the phone check
-/// after registration, because no email or text-message provider is connected
-/// yet. It says so on screen, accepts one fixed [code], and verifies nothing
-/// (only a server can mark an email or number as proven). It can be skipped.
-/// When a provider exists, replace the screen; the places that open it stay.
+/// SIMULATION: used only for the email check after sign-up in development
+/// builds (password sign-in, see kEmailCodeLive), where no email is sent. It
+/// says so on screen, accepts one fixed [code], and verifies nothing (only a
+/// server can mark an address as proven). It can be skipped.
 class SimulatedCodeScreen extends StatefulWidget {
   final RbGlyph icon;
   final String title;

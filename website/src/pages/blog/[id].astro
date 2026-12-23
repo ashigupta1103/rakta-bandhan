@@ -1,0 +1,84 @@
+---
+import { getEntry, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import PostList from '../../components/PostList.astro';
+import { formatDate } from '../../lib/site';
+import { getPosts } from '../../lib/posts';
+
+export async function getStaticPaths() {
+  return (await getPosts()).map((p) => ({ params: { id: p.id } }));
+}
+
+const post = (await getEntry('blog', Astro.params.id!))!;
+const { Content } = await render(post);
+const { title, description, published, updated, topic, sources } = post.data;
+const others = (await getPosts()).filter((p) => p.id !== post.id);
+const next = [...others.filter((p) => p.data.topic === topic), ...others.filter((p) => p.data.topic !== topic)].slice(0, 2);
+---
+
+<Base title={`${title} | Rakta Bandhan`} description={description} article={{ published, updated }} image={`blog-${post.id}`}>
+  <article class="page wrap">
+    <p class="small"><a href="/blog">Blog</a>, {topic}</p>
+    <h1>{title}</h1>
+    <p class="small by">
+      By the Rakta Bandhan team, <time datetime={published.toISOString().slice(0, 10)}>{formatDate(published)}</time>
+      {updated && <>. Updated <time datetime={updated.toISOString().slice(0, 10)}>{formatDate(updated)}</time></>}
+    </p>
+    <div class="prose">
+      <Content />
+      {
+        sources.length > 0 && (
+          <div class="sources">
+            <h2>Where this comes from</h2>
+            <ul>
+              {sources.map((s) => (
+                <li>
+                  <a href={s.url} rel="noopener">{s.name}</a>
+                </li>
+              ))}
+            </ul>
+            <p>This is general information, not medical advice. The doctor at the blood centre decides whether you can donate and which blood a patient gets.</p>
+          </div>
+        )
+      }
+    </div>
+  </article>
+  <section class="section sand">
+    <div class="wrap">
+      <h2>Read next</h2>
+      <div class="next"><PostList posts={next} /></div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  article h1 {
+    margin-top: 16px;
+  }
+
+  .by {
+    margin-block: 18px clamp(32px, 5vw, 52px);
+  }
+
+  .sources {
+    margin-top: 3em;
+    padding-top: 1.6em;
+    border-top: 1px solid var(--border);
+    color: var(--ink-2);
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  .sources h2 {
+    margin: 0 0 0.6em;
+    font-size: 1.375rem;
+  }
+
+  .sources p {
+    margin-top: 1.2em;
+  }
+
+  .next {
+    margin-top: 28px;
+  }
+</style>

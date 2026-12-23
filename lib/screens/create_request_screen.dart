@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import '../services/backend.dart';
 import '../theme/app_colors.dart';
@@ -53,6 +54,10 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   _LocationState _locationState = _LocationState.idle;
 
   bool _isSubmitting = false;
+
+  /// One id for this form, so a retry after "No connection" can't raise a
+  /// second request (see Backend.createRequest).
+  String? _requestId;
 
   @override
   void initState() {
@@ -184,8 +189,10 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
         lat: lat,
         lng: lng,
         locationLabel: _locationController.text.trim(),
+        requestId: _requestId ??= Backend.instance.newRequestId(),
       );
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
       // Replace the form: once sent, going back must lead home, not to a
       // filled-in form that could be submitted a second time.
       Navigator.pushReplacement(
@@ -196,9 +203,10 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
       );
     } catch (e) {
       if (!mounted) return;
+      HapticFeedback.heavyImpact();
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not send request. Please try again.')),
+        SnackBar(content: Text(e is InvalidRequestException ? e.message : Backend.actionError(e, 'Could not send request. Please try again.'))),
       );
     }
   }
@@ -318,6 +326,12 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
                     _canSubmit ? 'Alerts nearby compatible donors' : 'Answer every question to continue',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Rakta Bandhan connects people. It is not a blood bank or an emergency service. In an emergency, call 108 or 112.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, color: AppColors.textSecondary, height: 1.4),
                   ),
                 ],
               ),

@@ -33,7 +33,15 @@ const user = await auth.createUser({ email, emailVerified: true });
 const donor = db.doc(`donors/${user.uid}`);
 const username = `donor_${Date.now()}`;
 await db.doc(`usernames/${username}`).set({ uid: user.uid });
-await donor.set({ name: 'Donor', username, email, is_banned: false, is_available: true });
+const accepted = db.doc(`requests/accepted-${user.uid}`);
+await donor.set({ name: 'Donor', username, email, is_banned: false, is_available: true, active_request_id: accepted.id });
+await accepted.set({ requester_uid: 'someone-else', status: 'matched', matched_donor_id: user.uid, matched_donor_name: 'Donor', blood_group: 'O+' });
+const ownOpen = db.doc(`requests/own-open-${user.uid}`);
+await ownOpen.set({ requester_uid: user.uid, status: 'expired', blood_group: 'O+' });
+await ownOpen.update({ status: 'open' }); // created as expired so the fan-out trigger leaves it alone
+const ownMatched = db.doc(`requests/own-matched-${user.uid}`);
+await ownMatched.set({ requester_uid: user.uid, status: 'matched', matched_donor_id: 'helper', blood_group: 'O+' });
+await db.doc('donors/helper').set({ is_banned: false, active_request_id: ownMatched.id });
 await db.doc(`donors/${user.uid}/private/id_proof`).set({ id_proof_base64: 'abc' });
 await db.doc(`donors_public/${user.uid}`).set({ name: 'Donor' });
 await db.doc(`support_submissions/${user.uid}`).set({ reporter_uid: user.uid, title: 'Help' });
@@ -43,6 +51,15 @@ assert.equal((await auth.getUser(user.uid)).disabled, false, 'an ordinary update
 
 await donor.update({ is_banned: true, is_available: false });
 await waitFor(async () => (await auth.getUser(user.uid)).disabled === true, 'account disabled after a ban');
+await waitFor(async () => (await accepted.get()).get('status') === 'open', 'request the banned donor accepted is reopened');
+assert.equal((await accepted.get()).get('matched_donor_id'), null);
+await waitFor(async () => (await donor.get()).get('active_request_id') === null, 'banned donor lock freed');
+for (const own of [ownOpen, ownMatched]) {
+  await waitFor(async () => (await own.get()).get('cancel_reason') === 'banned', `${own.id} cancelled`);
+}
+assert.equal((await db.doc('donors/helper').get()).get('active_request_id'), null, 'the donor on a cancelled request is freed');
+assert.equal((await db.doc(`donors_public/${user.uid}`).get()).get('is_available'), false, 'off the public map');
+console.log('✔ a ban cancels their own requests, reopens the one they accepted, and hides them from the map');
 // A banned person can't get back in with an emailed code either.
 assert.equal((await callable('requestLoginCode', { email })).result?.sent, true);
 const code = (await db.doc(`login_codes/${destinationKey('email', email)}`).get()).data().dev_code;

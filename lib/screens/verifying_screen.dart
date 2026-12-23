@@ -34,12 +34,12 @@ class VerifyingScreen extends StatelessWidget {
               ),
               const SizedBox(height: 16),
               Text(
-                'Verification pending',
+                'You’re registered',
                 style: AppTextStyles.display(fontSize: 21, color: AppColors.textPrimaryWarm),
               ),
               const SizedBox(height: 8),
               const Text(
-                "We're reviewing your details — usually within a few hours. You can browse and receive requests in the meantime; donating unlocks once verified.",
+                'You can receive requests and help right away. To add an “ID checked” badge, upload an ID in My Page › Personal information; our team checks it within 2 days.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.55),
               ),

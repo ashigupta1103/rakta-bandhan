@@ -8,6 +8,7 @@
 //   - nearby-donor fan-out when a request is raised;
 //   - admin broadcasts to FCM topics;
 //   - expiring requests nobody accepted, and switching donors back on when their rest ends;
+//   - limiting how many requests one person raises, and settling matches that went quiet;
 //   - carrying a ban or removal through to the sign-in account (accounts.ts);
 //   - passwordless sign-in codes (login.ts).
 //
@@ -17,14 +18,14 @@
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import * as logger from 'firebase-functions/logger';
-import { DocumentData, FieldValue, Timestamp } from 'firebase-admin/firestore';
+import { DocumentData, DocumentReference, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { Message } from 'firebase-admin/messaging';
 
 import { db, isEmulator, messaging } from './app';
-import { reactivateDueDonors } from './jobs';
-import { nextImpact } from './lifecycle';
+import { alertOpsOnCritical, reactivateDueDonors, settleQuietMatches, StuckNotice } from './jobs';
+import { eligibleDonor, expiryDue, isQuietHourIST, nextImpact, REQUEST_HOURS, requestLimit } from './lifecycle';
 
-import { BLOOD_COMPATIBILITY, bloodGroupTopic, cellsCovering, distanceKm } from './geo';
+import { alertRadiusKm, BLOOD_COMPATIBILITY, bloodGroupTopic, cellsCovering, distanceKm } from './geo';
 import { shortPlace } from './text';
 
 export { REGION } from './app';
@@ -35,7 +36,9 @@ const ICON = 'ic_stat_notify';
 const COLOR = '#B3261E';
 
 /** Must match the channels created in MainActivity.kt. */
-type Channel = 'messages' | 'requests' | 'urgent_alerts' | 'general';
+type Channel = 'messages' | 'requests' | 'requests_quiet' | 'urgent_alerts' | 'general';
+
+const HOUR = 3600 * 1000;
 
 interface Push {
   title: string;
@@ -48,20 +51,31 @@ interface Push {
 
 export function buildMessage(token: string, p: Push): Message {
   const urgent = p.channel === 'urgent_alerts';
+  const quiet = p.channel === 'requests_quiet';
   return {
     token,
     notification: { title: p.title, body: p.body },
     data: { ...p.data, title: p.title, body: p.body },
     android: {
       priority: 'high',
-      notification: { channelId: p.channel, icon: ICON, color: COLOR, tag: p.tag },
+      notification: {
+        channelId: p.channel,
+        icon: ICON,
+        color: COLOR,
+        tag: p.tag,
+        // The lock screen shows only that a message arrived, not who or what.
+        ...(p.channel === 'messages' ? { visibility: 'private' as const } : {}),
+      },
     },
     apns: {
       payload: {
         aps: {
-          sound: 'default',
+          // iPhone has no channels: the urgent ring (ios/Runner/urgent_alert.wav,
+          // the same two cycles as Android) and the silent night delivery are
+          // chosen per message instead.
+          ...(quiet ? {} : { sound: urgent ? 'urgent_alert.wav' : 'default' }),
           ...(p.tag ? { 'thread-id': p.tag } : {}),
-          ...(urgent ? { 'interruption-level': 'time-sensitive' } : {}),
+          ...(urgent ? { 'interruption-level': 'time-sensitive' } : quiet ? { 'interruption-level': 'passive' } : {}),
         },
       },
     },
@@ -224,20 +238,57 @@ export const onCallUpdated = onDocumentUpdated('requests/{requestId}/calls/{call
 /**
  * Tells compatible, available donors near a new request. Donors who opted
  * in to urgent alerts get the loud channel for urgent/critical requests;
- * everyone else a normal notification. Bounded: ≤ 60 donors per ~39×20 km
- * geohash cell, so a request costs at most a few hundred reads.
+ * everyone else a normal notification, silent overnight for routine ones.
+ * Bounded: ≤ 60 donors per ~39×20 km geohash cell, so a request costs at
+ * most a few hundred reads. First it refuses a requester over the limit
+ * (lifecycle.requestLimit) and resets `expires_at` from the server clock.
  */
 export const onRequestCreated = onDocumentCreated('requests/{requestId}', async (event) => {
-  const req = event.data?.data();
-  if (!req || req.status !== 'open') return;
+  const snap = event.data;
+  const req = snap?.data();
+  if (!snap || !req || req.status !== 'open') return;
+  const requestId = event.params.requestId;
+  const createdMs = (req.created_at as Timestamp | undefined)?.toMillis?.() ?? Date.now();
+
+  // shortcut: sees the newest 200 requests of the last day; more than that is abuse for an admin to ban.
+  const recent = await db
+    .collection('requests')
+    .where('requester_uid', '==', req.requester_uid)
+    .where('created_at', '>=', Timestamp.fromMillis(createdMs - 24 * HOUR))
+    .orderBy('created_at', 'desc')
+    .limit(200)
+    .get();
+  const limit = requestLimit(requestId, createdMs, recent.docs.map((d) => ({ id: d.id, ...d.data() })));
+  if (limit) {
+    const cancelled = await db.runTransaction(async (tx) => {
+      if ((await tx.get(snap.ref)).get('status') !== 'open') return false;
+      tx.update(snap.ref, { status: 'cancelled', cancel_reason: 'limit', cancelled_at: FieldValue.serverTimestamp() });
+      return true;
+    });
+    if (cancelled) {
+      await sendToUser(req.requester_uid, {
+        title: 'Request not sent',
+        body: limit === 'active'
+          ? 'You already have 2 active requests. Close one of them to raise another.'
+          : 'You’ve raised 5 requests today. Please try again later.',
+        channel: 'requests',
+        tag: `req_${requestId}`,
+        data: { type: 'request', requestId },
+      });
+    }
+    logger.info('request over the limit', { requestId, limit, cancelled });
+    return;
+  }
+  // The phone wrote expires_at from its own clock.
+  await snap.ref.update({ expires_at: Timestamp.fromMillis(createdMs + REQUEST_HOURS * HOUR) });
+
   const lat = Number(req.lat);
   const lng = Number(req.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
   const groups = BLOOD_COMPATIBILITY[req.blood_group as string] ?? [];
   if (groups.length === 0) return;
   const urgent = req.urgency === 'urgent' || req.urgency === 'critical';
-  const radiusKm = urgent ? 25 : 15;
-  const requestId = event.params.requestId;
+  const radiusKm = alertRadiusKm(req.urgency);
 
   const snaps = await Promise.all(
     cellsCovering(lat, lng, radiusKm, 4).map((cell) =>
@@ -255,15 +306,15 @@ export const onRequestCreated = onDocumentCreated('requests/{requestId}', async 
   const now = Date.now();
   const seen = new Set<string>();
   const loud: Array<{ uid: string; token: string }> = [];
-  const quiet: Array<{ uid: string; token: string }> = [];
-  for (const snap of snaps) {
-    for (const doc of snap.docs) {
+  const normal: Array<{ uid: string; token: string }> = [];
+  for (const cellSnap of snaps) {
+    for (const doc of cellSnap.docs) {
       if (seen.has(doc.id)) continue;
       seen.add(doc.id);
       const d = doc.data();
       if (!eligibleDonor(doc.id, d, req, now)) continue;
       if (distanceKm(lat, lng, Number(d.lat), Number(d.lng)) > radiusKm) continue;
-      (urgent && d.urgent_alerts === true ? loud : quiet).push({ uid: doc.id, token: d.fcm_token });
+      (urgent && d.urgent_alerts === true ? loud : normal).push({ uid: doc.id, token: d.fcm_token });
     }
   }
 
@@ -279,24 +330,16 @@ export const onRequestCreated = onDocumentCreated('requests/{requestId}', async 
     tag: `req_${requestId}`,
     data: { ...data, type: 'urgent_request' },
   });
-  const sentQuiet = await sendToMany(quiet, {
+  const sentQuiet = await sendToMany(normal, {
     title: `${urgent ? `${label}: ` : ''}${req.blood_group} blood needed nearby`,
     body: `${unitText} · ${place}. You're a compatible donor.`,
-    channel: 'requests',
+    channel: !urgent && isQuietHourIST(now) ? 'requests_quiet' : 'requests',
     tag: `req_${requestId}`,
     data,
   });
+  await snap.ref.update({ notified_count: sentLoud + sentQuiet });
   logger.info('request fan-out', { requestId, candidates: seen.size, sentLoud, sentQuiet });
 });
-
-export function eligibleDonor(uid: string, d: DocumentData, req: DocumentData, now: number): boolean {
-  if (uid === req.requester_uid) return false;
-  if (d.is_banned === true || d.active_request_id) return false;
-  if (typeof d.fcm_token !== 'string' || d.fcm_token.length === 0) return false;
-  const until = d.reactivation_scheduled_at as Timestamp | undefined;
-  if (until && until.toMillis() > now) return false;
-  return typeof d.lat === 'number' && typeof d.lng === 'number';
-}
 
 /** Every status change either side needs to hear about while the app is closed. */
 export const onRequestUpdated = onDocumentUpdated('requests/{requestId}', async (event) => {
@@ -330,6 +373,10 @@ export const onRequestUpdated = onDocumentUpdated('requests/{requestId}', async 
       'Your request is open to nearby donors again.',
     )));
   }
+  if (was === 'matched' && now === 'open' && event.data) {
+    const releasedAt = after.released_at instanceof Timestamp ? after.released_at : Timestamp.now();
+    jobs.push(startFreshMatch(event.data.after.ref).then(() => forgetLastMatch(event.data!.after.ref, releasedAt)));
+  }
   if (was === 'matched' && now === 'cancelled' && after.matched_donor_id) {
     jobs.push(sendToUser(after.matched_donor_id, push(
       'Request cancelled',
@@ -349,7 +396,7 @@ export const onRequestUpdated = onDocumentUpdated('requests/{requestId}', async 
     )));
   }
   if (was !== 'fulfilled' && now === 'fulfilled') {
-    jobs.push(applyDonorCompletion(requestId, after));
+    jobs.push(applyDonorCompletion(requestId, after).then(() => settleCooldown(requestId, after)));
     jobs.push(bumpImpact());
     jobs.push(sendToUser(after.requester_uid, push('Donation completed', `Thank you for using Rakta Bandhan. ${donorName} helped today.`)));
     jobs.push(sendToUser(after.matched_donor_id, push('Donation recorded — thank you', 'Your donation certificate is ready in Donation history.')));
@@ -362,6 +409,44 @@ export const onRequestUpdated = onDocumentUpdated('requests/{requestId}', async 
   }
   await Promise.all(jobs);
 });
+
+/**
+ * A reopened request (the donor backed out, or was released) gets a 6-hour
+ * window from the server clock and none of the last match's state, so the
+ * next donor can confirm, chat and be nudged. Only while still open, so a
+ * match made in the meantime is left alone.
+ */
+async function startFreshMatch(ref: DocumentReference): Promise<void> {
+  await db.runTransaction(async (tx) => {
+    if ((await tx.get(ref)).get('status') !== 'open') return;
+    tx.update(ref, {
+      expires_at: Timestamp.fromMillis(Date.now() + REQUEST_HOURS * HOUR),
+      donor_confirmed_at: FieldValue.delete(),
+      requester_confirmed_at: FieldValue.delete(),
+      chat_closed_by: FieldValue.delete(),
+      chat_closed_at: FieldValue.delete(),
+      last_message: FieldValue.delete(),
+      nudged_donor_at: FieldValue.delete(),
+      nudged_requester_at: FieldValue.delete(),
+    });
+  });
+}
+
+/**
+ * The chat and call records of the match that just ended. The rules let the
+ * *current* matched donor read the request's messages, so without this the
+ * next donor would read the last donor's conversation. Only items from
+ * before the release are removed, so a new match's first messages survive.
+ */
+async function forgetLastMatch(ref: DocumentReference, releasedAt: Timestamp): Promise<void> {
+  const [messages, calls] = await Promise.all([
+    ref.collection('messages').where('sent_at', '<=', releasedAt).get(),
+    ref.collection('calls').where('created_at', '<=', releasedAt).get(),
+  ]);
+  // recursiveDelete also removes each call's ICE candidates (network addresses).
+  await Promise.all([...messages.docs, ...calls.docs].map((d) => db.recursiveDelete(d.ref)));
+  if (messages.size + calls.size > 0) logger.info('cleared last match', { requestId: ref.id, messages: messages.size, calls: calls.size });
+}
 
 /**
  * The donor's side of a completed donation, when the requester's
@@ -393,10 +478,29 @@ export async function applyDonorCompletion(requestId: string, req: DocumentData)
       donor_id: donorId,
       request_id: requestId,
       donation_date: FieldValue.serverTimestamp(),
-      confirmed_by: 'both',
+      confirmed_by: typeof req.auto_completed === 'string' ? req.auto_completed : 'both',
       hospital: req.location_label ?? '',
       blood_group: req.blood_group ?? '',
     });
+  });
+}
+
+/**
+ * The app stamps the rest period from the phone's clock. Once the donation
+ * record exists, the period runs from that record's server time instead:
+ * the same value on every run, so a retried trigger changes nothing.
+ */
+async function settleCooldown(requestId: string, req: DocumentData): Promise<void> {
+  const donorId = req.matched_donor_id as string | undefined;
+  if (!donorId) return;
+  const donorRef = db.collection('donors').doc(donorId);
+  await db.runTransaction(async (tx) => {
+    const [history, donor] = await tx.getAll(db.collection('donation_history').doc(requestId), donorRef);
+    const donated = history.get('donation_date');
+    const current = donor.get('reactivation_scheduled_at');
+    if (history.get('donor_id') !== donorId || !(donated instanceof Timestamp) || !(current instanceof Timestamp)) return;
+    const until = Timestamp.fromMillis(donated.toMillis() + DONOR_COOLDOWN_DAYS * 86400000);
+    if (!until.isEqual(current)) tx.update(donorRef, { reactivation_scheduled_at: until });
   });
 }
 
@@ -415,22 +519,69 @@ async function bumpImpact(): Promise<void> {
   });
 }
 
-/** Closes open requests nobody accepted before `expires_at` (6 hours). */
+/**
+ * Closes open requests nobody accepted in 6 hours, then tells the admins
+ * about critical requests still unmatched after 30 minutes.
+ */
 export const expireOldRequests = onSchedule({ schedule: 'every 15 minutes', timeZone: 'Asia/Kolkata' }, async () => {
+  const now = Date.now();
   const snap = await db
     .collection('requests')
     .where('status', '==', 'open')
-    .where('expires_at', '<', Timestamp.now())
+    .where('expires_at', '<', Timestamp.fromMillis(now))
     .limit(400)
     .get();
-  if (snap.empty) return;
-  const batch = db.batch();
-  for (const doc of snap.docs) {
-    batch.update(doc.ref, { status: 'expired', expired_at: FieldValue.serverTimestamp() });
+  const due = snap.docs.filter((doc) => expiryDue(doc.data(), now));
+  if (due.length > 0) {
+    const batch = db.batch();
+    for (const doc of due) {
+      batch.update(doc.ref, { status: 'expired', expired_at: FieldValue.serverTimestamp() });
+    }
+    await batch.commit();
+    logger.info('expired requests', { count: due.length });
   }
-  await batch.commit();
-  logger.info('expired requests', { count: snap.size });
+
+  const alerted = await alertOpsOnCritical(now, (targets, requestId, req) =>
+    sendToMany(targets, {
+      title: 'Critical request unmatched for 30 min',
+      body: `${req.blood_group} at ${shortPlace(req.location_label as string | undefined)}`,
+      channel: 'requests',
+      tag: `ops_${requestId}`,
+      data: { type: 'request', requestId },
+    }),
+  );
+  if (alerted > 0) logger.info('ops alerted', { count: alerted });
 });
+
+const STUCK_PUSHES: Record<StuckNotice, (req: DocumentData) => { title: string; body: string; type: string }> = {
+  nudge_donor: (req) => ({
+    title: 'Still planning to donate?',
+    body: `Let ${(req.requester_name as string) || 'the requester'} know in the chat.`,
+    type: 'chat',
+  }),
+  nudge_requester: () => ({
+    title: 'No message from your donor yet',
+    body: 'You can call them, or reopen your request.',
+    type: 'request',
+  }),
+  released: () => ({
+    title: 'You’re free to help again',
+    body: 'We’ve released you from this request so you can help someone else.',
+    type: 'request',
+  }),
+};
+
+/** Hourly: nudges, auto-completes or releases matches that went quiet (jobs.settleQuietMatches). */
+export const resolveStuckMatches = onSchedule(
+  { schedule: 'every 60 minutes', timeZone: 'Asia/Kolkata', timeoutSeconds: 300 },
+  async () => {
+    const changed = await settleQuietMatches(Date.now(), (to, what, requestId, req) => {
+      const p = STUCK_PUSHES[what](req);
+      return sendToUser(to, { title: p.title, body: p.body, channel: 'requests', tag: `req_${requestId}`, data: { type: p.type, requestId } });
+    });
+    logger.info('stuck matches', { changed });
+  },
+);
 
 /**
  * Switches donors back on once their 90-day rest has ended, and tells them.

@@ -43,6 +43,46 @@ const kDefaultCity = (lat: 13.0827, lng: 80.2707);
 const kFunctionsRegion = 'asia-south1';
 const requestExpiryHours = 6;
 
+/// How far a request's alert reaches, by urgency — the same radii the
+/// nearby-donor push uses (functions/src). Donor feeds keep only requests
+/// within this distance, so a donor sees exactly what they'd be pushed for.
+double alertRadiusKm(String? urgency) => switch (urgency) {
+      'critical' => 40,
+      'urgent' => 25,
+      _ => 15,
+    };
+
+/// The widest [alertRadiusKm]: what donor feeds fetch before filtering.
+const kMaxAlertRadiusKm = 40.0;
+
+/// The Terms of use version a new donor accepts at registration.
+const kTermsVersion = '2026-10-28';
+
+/// How long raising a request, accepting, releasing or confirming may take
+/// before the app says it's offline and gives the button back.
+const kActionTimeout = Duration(seconds: 10);
+const kNoConnectionMessage = 'No connection. Try again.';
+
+/// First word of a name — all that `donors_public` and other donors see.
+String firstWordOf(String name) => name.trim().split(RegExp(r'\s+')).first;
+
+/// One line explaining a request the Cloud Functions closed, completed or
+/// reopened on their own (`cancel_reason`, `auto_completed`,
+/// `auto_released_at`), or null when there is nothing to explain.
+String? requestOutcomeNote(Map<String, dynamic> r, {required bool forRequester}) {
+  final status = r['status'];
+  final cancelReason = r['cancel_reason'];
+  if (status == 'cancelled' && cancelReason == 'limit' && forRequester) {
+    return 'This request was not sent: you already have active requests, or reached 5 today.';
+  }
+  if (status == 'cancelled' && cancelReason == 'banned') return 'This request was closed by the Rakta Bandhan team.';
+  if (status == 'fulfilled' && r['auto_completed'] != null) return 'Completed automatically after 48 hours with one confirmation.';
+  if (status == 'open' && r['auto_released_at'] != null && forRequester) {
+    return 'Your donor didn’t confirm in 24 hours, so we reopened your request.';
+  }
+  return null;
+}
+
 const _base32 = '0123456789bcdefghjkmnpqrstuvwxyz';
 
 /// Standard interleaved-bits geohash encoder. Stored on donor/request docs;
@@ -178,6 +218,15 @@ List<String> _geohashCellsAround(double lat, double lng, int precision) {
     }
   }
   return cells.toList();
+}
+
+/// A request the rules would refuse, caught before it is sent. The message
+/// is safe to show as is.
+class InvalidRequestException implements Exception {
+  final String message;
+  const InvalidRequestException(this.message);
+  @override
+  String toString() => message;
 }
 
 /// Thrown when a donor tries to accept a request someone else already claimed.
@@ -409,10 +458,12 @@ class Backend {
         'is_verified': false,
         'is_banned': false,
         'active_request_id': null,
+        'terms_version': kTermsVersion,
+        'terms_accepted_at': now,
         'created_at': now,
       });
       tx.set(_db.collection('donors_public').doc(_uid), {
-        'name': name,
+        'name': firstWordOf(name),
         'username': username,
         'blood_group': bloodGroup,
         'geohash': encodeGeohash(_coarse(lat), _coarse(lng), precision: 6),
@@ -578,6 +629,12 @@ class Backend {
     });
   }
 
+  /// The donor ticked every item of the health self-declaration
+  /// (HealthDeclarationSheet) — before accepting, or going available for
+  /// the first time. Not awaited by callers: offline it lands later.
+  Future<void> recordHealthDeclaration() =>
+      _db.collection('donors').doc(_uid).update({'health_declared_at': FieldValue.serverTimestamp()});
+
   /// Opt-in for the ringing urgent-request alert (see UrgentAlertService).
   /// Stored on the private profile so a future Blaze push function can
   /// honour the same preference server-side.
@@ -656,15 +713,18 @@ class Backend {
     );
   }
 
-  /// Open requests within [radiusKm] of a point, newest first — a bounded
-  /// geohash-cell query (at most 9 × 60 documents), not every open request
-  /// in the country. This is what the donor-facing feeds use: at 1 lakh
-  /// users a nationwide listener re-bills every open request to every
-  /// phone. Needs the (status, geohash) index.
+  /// Open requests near a point, newest first — a bounded geohash-cell
+  /// query (at most 9 × 60 documents), not every open request in the
+  /// country. This is what the donor-facing feeds use: at 1 lakh users a
+  /// nationwide listener re-bills every open request to every phone. Needs
+  /// the (status, geohash) index.
+  ///
+  /// A request is kept only within its own [alertRadiusKm] (and within
+  /// [radiusKm]), so the feed matches the push a donor would have had.
   Stream<List<QueryDocumentSnapshot<Map<String, dynamic>>>> openRequestsNearStream(
     double lat,
     double lng, {
-    double radiusKm = 50,
+    double radiusKm = kMaxAlertRadiusKm,
   }) {
     final cells = _geohashCellsAround(lat, lng, _precisionForRadius(lat, radiusKm));
     return _geohashRangeStream(
@@ -676,7 +736,8 @@ class Backend {
         final r = d.data();
         final rLat = (r['lat'] as num?)?.toDouble();
         final rLng = (r['lng'] as num?)?.toDouble();
-        return rLat != null && rLng != null && distanceKm(lat, lng, rLat, rLng) <= radiusKm;
+        if (rLat == null || rLng == null) return false;
+        return distanceKm(lat, lng, rLat, rLng) <= min(radiusKm, alertRadiusKm(r['urgency'] as String?));
       }).toList();
       // A just-created request has no server timestamp yet: newest.
       final pending = DateTime.now().millisecondsSinceEpoch + 60000;
@@ -708,8 +769,19 @@ class Backend {
       .map((e) => e.key)
       .toList();
 
+  /// A fresh id for [createRequest]. A screen keeps one per form so a retry
+  /// after a timeout can't raise a second request.
+  String newRequestId() => _db.collection('requests').doc().id;
+
   /// Names identify the people on a request. Phone numbers remain private;
   /// matched users communicate through in-app messages and calls.
+  ///
+  /// The rules accept exactly these keys, 1–10 units, a label of at most
+  /// 200 characters and a point inside India; the same limits are checked
+  /// here first with a readable message. Throws [TimeoutException] after
+  /// [kActionTimeout] — the write may still be queued on the phone, which is
+  /// why a retry with the same [requestId] waits for it instead of writing
+  /// again.
   Future<String> createRequest({
     required String bloodGroup,
     required int unitsNeeded,
@@ -717,29 +789,61 @@ class Backend {
     required double lat,
     required double lng,
     required String locationLabel,
+    String? requestId,
   }) async {
+    if (unitsNeeded < 1 || unitsNeeded > 10) throw const InvalidRequestException('Ask for between 1 and 10 units.');
+    if (lat < 6 || lat > 38 || lng < 68 || lng > 98) throw const InvalidRequestException('Rakta Bandhan works in India only for now.');
+    var label = locationLabel.trim();
+    // Geocoder addresses can run long; the start is the part that matters.
+    if (label.length > 200) label = label.substring(0, 200);
+    final ref = _db.collection('requests').doc(requestId);
+    return _writeRequest(ref, bloodGroup, unitsNeeded, urgency, lat, lng, label, checkQueued: requestId != null).timeout(kActionTimeout);
+  }
+
+  Future<String> _writeRequest(DocumentReference<Map<String, dynamic>> ref, String bloodGroup, int unitsNeeded, String urgency,
+      double lat, double lng, String label, {required bool checkQueued}) async {
+    // Not in the local cache (the get throws) means nothing is queued.
+    final queued = checkQueued &&
+        await ref.get(const GetOptions(source: Source.cache)).then((s) => s.exists, onError: (Object _) => false);
+    if (queued) {
+      await _db.waitForPendingWrites();
+      return ref.id;
+    }
     final requester = (await myDonorDoc()).data();
-    final geohash = encodeGeohash(lat, lng);
-    final ref = await _db.collection('requests').add({
+    final now = DateTime.now();
+    await ref.set({
       'requester_uid': _uid,
       'requester_name': requester?['name'] ?? 'Requester',
       'requester_username': requester?['username'],
       'blood_group': bloodGroup,
       'units_needed': unitsNeeded,
       'urgency': urgency,
-      'location_label': locationLabel,
-      'geohash': geohash,
+      'location_label': label,
+      'geohash': encodeGeohash(lat, lng),
       'lat': lat,
       'lng': lng,
       'status': 'open',
       'created_at': FieldValue.serverTimestamp(),
-      'expires_at': Timestamp.fromDate(
-        DateTime.now().add(const Duration(hours: requestExpiryHours)),
-      ),
+      'expires_at': Timestamp.fromDate(now.add(const Duration(hours: requestExpiryHours))),
+      'purge_at': Timestamp.fromDate(now.add(const Duration(days: 365))),
     });
     _logEvent('request_created', {'blood_group': bloodGroup, 'urgency': urgency});
     return ref.id;
   }
+
+  /// Report an open request (H5). Same reports inbox as stories and chats.
+  Future<void> reportRequest(String requestId, {required String reason}) => SupportService.submit('reports', {
+        'reporter_uid': _uid,
+        'reason': reason,
+        'kind': 'request',
+        'request_id': requestId,
+        'status': 'new',
+        'created_at': FieldValue.serverTimestamp(),
+      });
+
+  /// Wording for a failed request/accept/confirm: the offline message on a
+  /// timeout, [fallback] otherwise.
+  static String actionError(Object e, String fallback) => e is TimeoutException ? kNoConnectionMessage : fallback;
 
   Future<void> cancelRequest(String requestId) => _db.collection('requests').doc(requestId).update({
         'status': 'cancelled',
@@ -772,7 +876,10 @@ class Backend {
   /// donor's own `active_request_id` is the lock, self-healed here if it
   /// points at a request that's no longer actually active (matched
   /// elsewhere finished/cancelled without this donor's client seeing it).
-  Future<void> acceptRequest(String requestId) async {
+  /// Throws [TimeoutException] after [kActionTimeout].
+  Future<void> acceptRequest(String requestId) => _acceptRequest(requestId).timeout(kActionTimeout);
+
+  Future<void> _acceptRequest(String requestId) async {
     if (await completeMyDonationIfConfirmed()) {
       throw const DonorOnCooldownException();
     }
@@ -848,7 +955,7 @@ class Backend {
       tx.update(_db.collection('donors').doc(_uid), {
         'active_request_id': null,
       });
-    });
+    }).timeout(kActionTimeout);
     _logEvent('request_released', {'request_id': requestId});
   }
 
@@ -886,7 +993,7 @@ class Backend {
       if (closed && donor?['active_request_id'] == requestId) {
         _writeDonorCompletion(tx, _uid, requestId, req, confirmedBy: 'self');
       }
-    });
+    }).timeout(kActionTimeout);
     if (alreadyConfirmed) return false;
     if (closed) await _bumpImpactCounter();
     _logEvent('donation_confirmed', {'request_id': requestId, 'by': 'donor'});
@@ -913,7 +1020,7 @@ class Backend {
         if (closed) 'status': 'fulfilled',
         if (closed) 'fulfilled_at': FieldValue.serverTimestamp(),
       });
-    });
+    }).timeout(kActionTimeout);
     if (alreadyConfirmed) return false;
     if (closed) await _bumpImpactCounter();
     _logEvent('donation_confirmed', {'request_id': requestId, 'by': 'requester'});
@@ -1402,7 +1509,7 @@ class Backend {
     await _db.runTransaction((tx) async {
       tx.update(_db.collection('donors').doc(_uid), {'name': name.trim(), 'name_lower': name.trim().toLowerCase(), 'phone': phone.trim()});
       tx.update(_db.collection('donors_public').doc(_uid), {
-        'name': name.trim(),
+        'name': firstWordOf(name),
         'updated_at': FieldValue.serverTimestamp(),
       });
     });
@@ -1439,7 +1546,7 @@ class Backend {
     }
     await ref.set({
       'author_uid': _uid,
-      'author_name': donor?['name'] ?? 'A donor',
+      // Public identity is the username only — no registered name on posts.
       'author_username': donor?['username'],
       'topic': topic,
       'body': body.trim(),

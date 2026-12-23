@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -32,22 +31,22 @@ class UrgentAlert {
 ///
 /// Fires only when every one of these holds, so it stays rare and worth
 /// answering:
-/// - the donor opted in (`donors/{uid}.urgent_alerts`), is available, not
-///   banned, and not already matched on another request;
+/// - the donor opted in (`donors/{uid}.urgent_alerts`), hasn't set request
+///   alerts to off, is available, not banned, and not already matched on
+///   another request;
 /// - the request is `urgent` or `critical`, blood-compatible, not their
-///   own, within [radiusKm], raised in the last [freshFor];
+///   own, within that urgency's [alertRadiusKm] (25 km urgent, 40 km
+///   critical), raised in the last [freshFor];
 /// - this device hasn't already alerted for that request.
 ///
 /// While the app is open this is a live Firestore listener over nearby
 /// open requests. When the app is in the background or closed, the
 /// `onRequestCreated` Cloud Function (functions/src/index.ts) applies the
-/// same filter server-side and pushes to the token saved by
-/// [requestPushPermission].
+/// same filter server-side and pushes to the token PushService saves.
 class UrgentAlertService {
   UrgentAlertService._();
   static final UrgentAlertService instance = UrgentAlertService._();
 
-  static const radiusKm = 25.0;
   static const freshFor = Duration(minutes: 20);
   static const _seenKey = 'rb_urgent_alert_seen_ids';
 
@@ -76,7 +75,7 @@ class UrgentAlertService {
       lastRequests = docs;
       final me = donor;
       if (me == null) return;
-      final optedIn = me['urgent_alerts'] == true;
+      final optedIn = me['urgent_alerts'] == true && me['request_alerts'] != 'off';
       final eligible = me['is_available'] == true &&
           me['is_banned'] != true &&
           me['active_request_id'] == null &&
@@ -103,7 +102,7 @@ class UrgentAlertService {
         final lng = (data['lng'] as num?)?.toDouble();
         if (lat == null || lng == null) continue;
         final km = distanceKm(myLat, myLng, lat, lng);
-        if (km > radiusKm) continue;
+        if (km > alertRadiusKm(urgency)) continue;
 
         remember(doc.id);
         controller.add(UrgentAlert(
@@ -133,7 +132,7 @@ class UrgentAlertService {
           watchingArea = area;
           requestSub?.cancel();
           requestSub = Backend.instance
-              .openRequestsNearStream(lat!, lng!, radiusKm: radiusKm)
+              .openRequestsNearStream(lat!, lng!, radiusKm: kMaxAlertRadiusKm)
               .listen(evaluate, onError: (_) {});
         }
         final last = lastRequests;
@@ -147,27 +146,13 @@ class UrgentAlertService {
     return controller.stream;
   }
 
-  /// Turning the toggle on: asks the OS for notification permission where
-  /// the platform has one, and registers this device's push token for the
-  /// Blaze-era server push. Returns whether system notifications are
-  /// allowed — the in-app ring works either way.
-  Future<bool> requestPushPermission() async {
-    final supported = kIsWeb ||
-        defaultTargetPlatform == TargetPlatform.android ||
-        defaultTargetPlatform == TargetPlatform.iOS ||
-        defaultTargetPlatform == TargetPlatform.macOS;
-    if (!supported) return false;
-    try {
-      final settings = await FirebaseMessaging.instance.requestPermission(alert: true, sound: true, badge: false);
-      final granted = settings.authorizationStatus == AuthorizationStatus.authorized ||
-          settings.authorizationStatus == AuthorizationStatus.provisional;
-      if (granted && !kIsWeb) {
-        final token = await FirebaseMessaging.instance.getToken();
-        if (token != null) await Backend.instance.savePushToken(token);
-      }
-      return granted;
-    } catch (_) {
-      return false;
-    }
+  /// Settings › Request alerts: which request pushes this donor gets —
+  /// 'all' (the default when unset), 'urgent' (urgent and critical only) or
+  /// 'off'. The push functions read `donors/{uid}.request_alerts`.
+  static const requestAlertChoices = ['all', 'urgent', 'off'];
+
+  Future<void> setRequestAlerts(String choice) {
+    assert(requestAlertChoices.contains(choice));
+    return FirebaseFirestore.instance.collection('donors').doc(Backend.instance.currentUser!.uid).update({'request_alerts': choice});
   }
 }

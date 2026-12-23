@@ -22,7 +22,7 @@ void main() {
     expect(e.kind, NotificationKind.match);
   });
 
-  test('both sides confirmed (request fulfilled) -> existing "Thanks for donating!", not the donor-confirmed item', () {
+  test('both sides confirmed (request fulfilled) -> "Donation completed", never thanks for donating, not the donor-confirmed item', () {
     final both = {
       ...base,
       'status': 'fulfilled',
@@ -32,7 +32,9 @@ void main() {
     };
     final e = FirestoreNotificationsService.requesterEntry('r1', both, ago)!.$1;
     expect(e.id, 'r1_fulfilled');
-    expect(e.title, 'Thanks for donating!');
+    expect(e.title, 'Donation completed');
+    expect(e.body, 'Asha K helped.');
+    expect('${e.title} ${e.body}'.toLowerCase().contains('thanks for donating'), isFalse, reason: 'the requester did not donate');
     expect(e.id, isNot('r1_donor_confirmed'));
   });
 
@@ -49,5 +51,13 @@ void main() {
       ago,
     )!.$1;
     expect(e.id, isNot('r1_donor_confirmed'));
+  });
+
+  test('bell dot: lit only when the newest item is newer than the last visit', () {
+    final t = DateTime(2026, 10, 1, 12);
+    expect(NotificationsSeen.hasUnseen(null, null), isFalse);
+    expect(NotificationsSeen.hasUnseen(t, null), isTrue);
+    expect(NotificationsSeen.hasUnseen(t, t), isFalse);
+    expect(NotificationsSeen.hasUnseen(t, t.subtract(const Duration(minutes: 1))), isTrue);
   });
 }

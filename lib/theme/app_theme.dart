@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'app_colors.dart';
 
@@ -10,6 +11,22 @@ class AppTheme {
   // component, not globally, since it depends on which plane a surface
   // sits on).
   static const double controlRadius = 12;
+
+  // Status and navigation bar icons: dark over the cream pages, light over
+  // the full-bleed ember/black screens (each wraps itself in an
+  // AnnotatedRegion). Both bars stay transparent: Flutter draws edge-to-edge
+  // on Android (enforced from Android 15), as on iOS.
+  static final SystemUiOverlayStyle systemBarsOnLight = SystemUiOverlayStyle.dark.copyWith(
+    statusBarColor: Colors.transparent,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: Brightness.dark,
+  );
+  static final SystemUiOverlayStyle systemBarsOnDark = SystemUiOverlayStyle.light.copyWith(
+    statusBarColor: Colors.transparent,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarDividerColor: Colors.transparent,
+  );
 
   static ThemeData get lightTheme {
     // Barlow carries every structural surface — labels, buttons, nav,
@@ -45,6 +62,10 @@ class AppTheme {
       ),
 
       textTheme: barlowTextTheme,
+
+      // Most app bars are transparent over cream, which Flutter would read
+      // as a dark background and answer with white status icons.
+      appBarTheme: AppBarTheme(systemOverlayStyle: systemBarsOnLight),
 
       // Outlined and ElevatedButton themes
       elevatedButtonTheme: ElevatedButtonThemeData(

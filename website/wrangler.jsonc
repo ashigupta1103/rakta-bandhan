@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // raktabandhan.com: static files only, no Worker code, so visits are free.
+  "name": "raktabandhan-website",
+  // The Rakta Bandhan account, the same one as edge/wrangler.toml.
+  "account_id": "6201e4d84a008753d32f482a2f1912d1",
+  "compatibility_date": "2026-12-01",
+  // Cloudflare makes the DNS records and certificates for these itself.
+  "routes": [
+    { "pattern": "raktabandhan.com", "custom_domain": true },
+    { "pattern": "www.raktabandhan.com", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

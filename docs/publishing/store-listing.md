@@ -24,7 +24,8 @@ If app behaviour changes, update all four together.
 > **Talk inside the app.** Once matched, message and voice-call each other in the app, and share the hospital location in one tap. Phone numbers are never shown in lists or on the map.
 >
 > **Built for trust.**
-> - Donors are verified by the Rakta Bandhan team.
+> - Donors can have their ID checked by the Rakta Bandhan team; ID-checked donors carry a badge.
+> - Phone numbers stay private unless you choose to share yours with your match.
 > - Blood is never bought or sold, and anyone who asks is removed.
 > - You can report, block, download your data or delete your account at any time.
 >
@@ -51,12 +52,13 @@ Deploy Hosting first; see the README. The pages come from the in-app text.
 
 | Field | URL |
 |---|---|
-| Privacy policy (both stores) | `https://rakta-bandhan-india.web.app/legal/privacy.html` |
-| Terms (optional field / EULA link) | `https://rakta-bandhan-india.web.app/legal/terms.html` |
-| Community guidelines | `https://rakta-bandhan-india.web.app/legal/community-guidelines.html` |
-| Play "Delete account URL" | `https://rakta-bandhan-india.web.app/legal/delete-account.html` |
-| Website / marketing URL (share card) | `https://rakta-bandhan-india.web.app/app/` |
-| Support URL (App Store, required) | the share page above, until a support page exists — **fill `kLegalContactEmail` first** |
+| Privacy policy (both stores) | `https://raktabandhan.com/legal/privacy.html` (fallback `https://rakta-bandhan-india.web.app/legal/privacy.html`) |
+| Terms (optional field / EULA link) | `https://raktabandhan.com/legal/terms.html` |
+| Community guidelines | `https://raktabandhan.com/legal/community-guidelines.html` |
+| Play "Delete account URL" | `https://raktabandhan.com/legal/delete-account.html` |
+| Website / marketing URL (share card) | `https://raktabandhan.com` (`website/`, on Cloudflare) |
+| Support URL (App Store, required) | `https://raktabandhan.com/support` |
+| Developer / support email (both stores) | `raktabandhan2026@gmail.com` → `support@raktabandhan.com` once Email Routing works |
 
 ## Google Play — Data safety
 
@@ -74,7 +76,9 @@ Deploy Hosting first; see the README. The pages come from the in-app text.
 | Other in-app messages (Messages) | Yes | No | App functionality | Optional |
 | Other user-generated content: community posts, safety/support/partnership submissions and replies (App activity) | Yes | No | App functionality | Optional |
 | App interactions (App activity) | Yes | No | Analytics | Required |
-| Device or other IDs (push token, Firebase app-instance ID — **not** the Advertising ID) | Yes | No | Analytics, app functionality (push) | Required |
+| Crash logs (App info and performance) — Firebase Crashlytics | Yes | No | Analytics (stability) | Required |
+| Diagnostics (App info and performance) — Crashlytics device/OS/app version | Yes | No | Analytics (stability) | Required |
+| Device or other IDs (push token, Firebase app-instance and Crashlytics installation IDs — **not** the Advertising ID) | Yes | No | Analytics, app functionality (push) | Required |
 
 **Other answers**
 - \*"Shared" in Play's sense means transfer to a third party. Showing a matched user your name is a user-initiated disclosure *within* the service. Phone numbers are not copied onto new requests or shown to other users. Firebase, Cloudflare and Resend act as service providers.
@@ -82,12 +86,13 @@ Deploy Hosting first; see the README. The pages come from the in-app text.
 - **App integrity:** configured Firebase App Check uses Play Integrity, Apple DeviceCheck or web reCAPTCHA. Registration and enforcement require owner setup.
 - **Photo metadata:** uploaded JPEGs have embedded EXIF removed; optional community area tags follow the user's choice.
 - **Users can request deletion:** Yes, in the app (Settings › Delete my account) and on the web page above.
+- **Data retention (automatic):** chat messages 180 days, call records and connection details 7 days, requests 1 year (Firestore TTL on `purge_at`).
 - **Audio from calls:** never recorded or stored. WebRTC audio travels directly between phones or through an encrypted Cloudflare TURN relay when needed.
 - **Health apps declaration:** required. Category: *Blood and organ donation*. The app doesn't use Health Connect.
 - **Advertising ID:** not collected. The AD_ID permission is removed from the manifest and Analytics ad-ID collection is off — answer "No" to "Does your app use advertising ID?".
 - **Foreground service declaration (Play Console › App content):** type **Phone call** (`FOREGROUND_SERVICE_PHONE_CALL` + `MICROPHONE`), used only while an in-app voice call is ringing or live between a matched donor and requester. Attach a short screen recording of an incoming call.
 - **Full-screen intent:** not requested (removed from the manifest) — incoming calls ring as a heads-up notification instead.
-- **No** SMS, call-log or background-location permissions.
+- **No** SMS, call-log, Do Not Disturb or background-location permissions. Storage write is requested only on Android 10 and older, to save the certificate.
 - **Target audience:** 18+. Not designed for children.
 - **Ads:** None.
 - **Content rating (IARC):**
@@ -98,16 +103,16 @@ Deploy Hosting first; see the README. The pages come from the in-app text.
 
 ## Google Play — App access (paste into App content › App access)
 
-Choose "All or some functionality is restricted". Instructions for the **free-plan build** (email + password):
+Choose "All or some functionality is restricted". The store build signs in with an emailed 6-digit code (`EMAIL_CODE_LIVE=true`). Paste:
 
-> Sign in with email and password. Two review accounts:
-> - Requester: `<REVIEW_EMAIL_A>` / `<REVIEW_PASSWORD_A>`
-> - Donor: `<REVIEW_EMAIL_B>` / `<REVIEW_PASSWORD_B>`
+> The app has no passwords: you sign in with a 6-digit code sent by email. For these two review addresses no email is sent; enter the fixed code `<REVIEW_CODE>` on the code screen.
+> - Requester: `<REVIEW_EMAIL_A>`
+> - Donor: `<REVIEW_EMAIL_B>` (registered as an available O+ donor near Chennai)
 >
-> Where the app asks to check an email address or phone number, those steps are clearly labelled simulations (no message is sent). If you meet one, use `123456` for the email check (or tap Skip) and `246810` for the phone check.
-> To see matching, chat and calling, sign in as the requester on one device and the donor on another, then follow the steps in the review notes below. Deleting an account: My Page › Settings › Delete my account.
+> To see matching, chat and calling, sign in as the requester on one device and the donor on another: requester › Request tab › "Need blood yourself?" › O+, A+, B+ or AB+ › any urgency › a Chennai hospital. The donor sees it on the Request tab › View request › Accept. Then Message or the phone icon. Deleting an account: My Page › Settings › Delete my account.
+> Requests and donors are shown within 15–40 km, so the donor account and the request must both be in Chennai.
 
-The two accounts must exist, with the donor registered, available and verified in the admin console, **before** you submit. They must be created in the same Firebase project the uploaded build talks to. If the emailed-code build is uploaded instead, replace this text with the `<REVIEW_CODE>` instructions below.
+Before you submit: set `REVIEW_EMAILS` and the `REVIEW_CODE` secret, run `functions/scripts/seed-review-accounts.mjs` against the live project, and check both accounts sign in on the uploaded build. The fixed code never opens an admin account.
 
 ## App Store — App Privacy ("nutrition label")
 
@@ -124,6 +129,7 @@ Tracking: **No** (no IDFA, no data brokers, no cross-app tracking).
 | Photos or Videos (ID proof, profile photo, community posts — optional) | Yes | No | App Functionality |
 | Other User Content (messages, community posts, support submissions and replies) | Yes | No | App Functionality |
 | Product Interaction | No | No | Analytics |
+| Crash Data (Crashlytics) | No | No | App Functionality |
 | Device ID | No | No | Analytics, App Functionality |
 
 **Age rating:**
@@ -134,24 +140,22 @@ Tracking: **No** (no IDFA, no data brokers, no cross-app tracking).
 
 ## App Review notes (paste into App Store Connect › App Review Information)
 
-> **Sign-in:** use the review email and password below (the free-plan build signs in with email + password).
-> - Account A (requester): `<REVIEW_EMAIL_A>` / `<REVIEW_PASSWORD_A>`
-> - Account B (donor): `<REVIEW_EMAIL_B>` / `<REVIEW_PASSWORD_B>`
-> *(Create both beforehand: sign up in the app (enter the simulated email code `123456`, or tap Skip), register each as a donor (B as an available O+ donor near A's location) and verify B in the admin console.)*
->
-> **If the build uses the emailed code instead** (after the Blaze upgrade, built with `EMAIL_CODE_LIVE=true`): the app has no passwords. Enter one of the review emails and, on the 6-digit code screen, the review code `<REVIEW_CODE>` (no email is sent for these two addresses). Both accounts are then created beforehand with `functions/scripts/seed-review-accounts.mjs`.
+> **Sign-in:** the app has no passwords. Enter one of the review emails and, on the 6-digit code screen, the review code `<REVIEW_CODE>` (no email is sent for these two addresses).
+> - Account A (requester): `<REVIEW_EMAIL_A>`
+> - Account B (donor, available O+ near Chennai): `<REVIEW_EMAIL_B>`
+> *(Both are created beforehand with `functions/scripts/seed-review-accounts.mjs`.)*
 >
 > **To see matching, chat and calling**, use two devices or simulators, one signed in as A and one as B:
 > 1. On device A, Request tab › "Need blood yourself?" › pick a blood group B can donate to (O+, A+, B+ or AB+), urgency and location.
 > 2. On device B (already registered), the request appears on the Request tab. Tap "View request" › Accept.
 > 3. Both devices are now matched. Tap Message to chat, or the phone icon for an in-app voice call.
 >
-> **Labelled simulations:** until an SMS/WhatsApp provider exists, the phone-number check after registration (code `246810`) verifies nothing, and on the free plan the email check (code `123456`, skippable) sends nothing. Both screens say so on their face.
+> **Phone number:** collected at registration and kept private; it is not verified yet, and the app never calls it verified.
 > **Account deletion:** My Page › Settings › Delete my account.
 > **Report and block:** in any chat, tap the header or the ··· menu.
 > **Microphone** is used only for in-app voice calls between matched users. **Location** is used only while the app is open, to show nearby requests and donors. The **camera or photo library** is used only for the optional ID-proof photo, optional profile photo and optional community post photos; **photo saving** only when the user taps Save on their donation certificate.
 >
-> Rakta Bandhan is a non-commercial service project of Madras Cosmos Charitable Trust and Chennai Capital Trust (Rotary Club of Madras Cosmos and Rotary Club of Chennai Capital, Chennai). It connects blood requesters with volunteer donors and does not provide medical services.
+> Rakta Bandhan is a non-commercial service project of Madras Cosmos Charitable Trust (Rotary Club of Madras Cosmos, Chennai). It connects blood requesters with volunteer donors and does not provide medical services.
 
 **Guidelines this build is designed against:**
 - **1.2** User-generated content: report, block, and admin review.

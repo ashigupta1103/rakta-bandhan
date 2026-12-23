@@ -1,0 +1,106 @@
+---
+import { EMAIL } from '../lib/site';
+
+const groups = [
+  {
+    title: 'Blood',
+    links: [
+      ['Need blood now', '/need-blood'],
+      ['How it works', '/#how'],
+      ['Blog', '/blog'],
+    ],
+  },
+  {
+    title: 'Rakta Bandhan',
+    links: [
+      ['About', '/about'],
+      ['Partner with us', '/partner'],
+      ['Help and contact', '/support'],
+    ],
+  },
+  {
+    title: 'Your data and our rules',
+    links: [
+      ['Privacy policy', '/legal/privacy'],
+      ['Terms of use', '/legal/terms'],
+      ['Community guidelines', '/legal/community-guidelines'],
+      ['Delete your account', '/legal/delete-account'],
+    ],
+  },
+];
+---
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p class="emergency">
+      Rakta Bandhan is not a blood bank or a medical service. In an emergency, call <a href="tel:108">108</a> or <a href="tel:112">112</a> and speak to the hospital.
+    </p>
+    <div class="groups">
+      {
+        groups.map((g) => (
+          <nav aria-label={g.title}>
+            <h2>{g.title}</h2>
+            <ul class="links">
+              {g.links.map(([label, href]) => (
+                <li>
+                  <a href={href}>{label}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))
+      }
+    </div>
+    <p class="small">
+      A service project of Madras Cosmos Charitable Trust, Chennai, managed by Rotary Club of Madras Cosmos, with support from Rotary International District 3233. Write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a>.
+    </p>
+  </div>
+</footer>
+
+<style>
+  .site-footer {
+    padding-block: 56px 40px;
+    background: var(--sand);
+  }
+
+  .emergency {
+    max-width: 30em;
+    font: 500 clamp(1.25rem, 2.2vw, 1.5rem) / 1.4 var(--serif);
+  }
+
+  .emergency a {
+    font-weight: 600;
+  }
+
+  .groups {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+    gap: 32px;
+    margin-block: 44px;
+    padding-top: 32px;
+    border-top: 1px solid var(--border);
+  }
+
+  h2 {
+    margin-bottom: 8px;
+    font: 600 1rem/1.4 var(--sans);
+    letter-spacing: 0;
+  }
+
+  .links a {
+    display: inline-block;
+    padding-block: 6px;
+    color: var(--ink-2);
+    text-decoration: none;
+  }
+
+  .links a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: var(--red);
+  }
+
+  .small {
+    max-width: 62ch;
+  }
+</style>

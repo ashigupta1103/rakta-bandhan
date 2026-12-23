@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/backend.dart';
 import '../services/nearby_donors.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../widgets/confirm_sheet.dart';
 import '../widgets/radar_search.dart';
 import 'cancel_confirm_screen.dart';
@@ -16,9 +18,9 @@ import '../widgets/rb_icon.dart';
 /// state. Everything shown here is real: the request document itself
 /// (watched live, so a real donor accepting elsewhere navigates this screen
 /// forward on its own), the count of currently-available compatible donors,
-/// and elapsed real time since the request was raised. There is no backend
-/// concept of search radius, "notified" counts, or ladder/escalation
-/// stages, so none are shown. A request with
+/// elapsed real time since the request was raised, and — once the push
+/// function writes it — `notified_count`, how many donors it alerted. There
+/// are no ladder/escalation stages, so none are shown. A request with
 /// no response by its real `expires_at` is treated as unmatched — the same
 /// honest signal request_detail/tracking screens already read.
 class MatchingScreen extends StatefulWidget {
@@ -41,6 +43,8 @@ class _MatchingScreenState extends State<MatchingScreen> {
   DateTime? _createdAt;
   DateTime? _expiresAt;
   int? _compatibleAvailableCount;
+  /// Set by the nearby-donor push function once it has alerted donors.
+  int? _notifiedCount;
   bool _navigated = false;
   bool _cancelling = false;
   bool _searchPhaseOver = false;
@@ -68,6 +72,7 @@ class _MatchingScreenState extends State<MatchingScreen> {
     setState(() {
       _createdAt = (data['created_at'] as Timestamp?)?.toDate();
       _expiresAt = (data['expires_at'] as Timestamp?)?.toDate();
+      _notifiedCount = (data['notified_count'] as num?)?.toInt();
     });
     // Count compatible donors around the request's own location — bounded
     // query (NearbyDonors), started once the request doc gives us a point.
@@ -92,10 +97,16 @@ class _MatchingScreenState extends State<MatchingScreen> {
     if (status == 'matched') {
       _goTo(() => DonorFoundScreen(requestId: widget.requestId));
     } else if (status == 'cancelled') {
-      // Cancellation from this screen already navigates on its own; a
-      // cancellation from elsewhere (e.g. another device) just leaves this
-      // screen — nothing more to show.
-      if (!_navigated) Navigator.of(context).popUntil((route) => route.isFirst);
+      // Cancellation from this screen already navigates on its own; one
+      // from elsewhere (another device, or the server refusing/closing it)
+      // leaves this screen, saying why when the server did it.
+      if (!_navigated) {
+        _navigated = true;
+        final note = requestOutcomeNote(data, forRequester: true);
+        final messenger = ScaffoldMessenger.of(context);
+        Navigator.of(context).popUntil((route) => route.isFirst);
+        if (note != null) messenger.showSnackBar(SnackBar(content: Text(note), duration: const Duration(seconds: 8)));
+      }
     } else {
       _checkExpiry();
     }
@@ -168,89 +179,105 @@ class _MatchingScreenState extends State<MatchingScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.gradientMatchingStart,
-      body: SafeArea(
-        child: Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment(-0.3, -1),
-              end: Alignment(0.3, 1),
-              colors: [AppColors.gradientMatchingStart, AppColors.gradientMatchingEnd],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.systemBarsOnDark,
+      child: Scaffold(
+        backgroundColor: AppColors.gradientMatchingStart,
+        body: SafeArea(
+          child: Container(
+            width: double.infinity,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(-0.3, -1),
+                end: Alignment(0.3, 1),
+                colors: [AppColors.gradientMatchingStart, AppColors.gradientMatchingEnd],
+              ),
             ),
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 10),
+                        RadarSearch(bloodGroup: widget.bloodGroup, found: _compatibleAvailableCount, size: 228),
+                        const SizedBox(height: 22),
+                        Text(_searchPhaseOver ? 'Still waiting' : 'Searching', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: 0.2, color: AppColors.onEmberEyebrow)),
+                        const SizedBox(height: 10),
+                        Text(
+                          _searchPhaseOver ? "No match confirmed yet — this screen updates the moment a donor accepts" : 'Visible now to compatible donors nearby',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.onEmberStrong, height: 1.35),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          _compatibleAvailableCount == null
+                              ? _waitingLabel
+                              : '$_waitingLabel · $_compatibleAvailableCount compatible donor${_compatibleAvailableCount == 1 ? '' : 's'} available',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 11.5, color: Colors.white.withValues(alpha: 0.5)),
+                        ),
+                        if (_notifiedCount != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'We alerted $_notifiedCount donor${_notifiedCount == 1 ? '' : 's'} near you',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.onEmber),
+                          ),
+                          if (_notifiedCount == 0)
+                            TextButton(
+                              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NoDonorFoundScreen(requestId: widget.requestId))),
+                              child: const Text('See other ways to find blood', style: TextStyle(fontSize: 13, color: AppColors.onEmberAccent, decoration: TextDecoration.underline, decorationColor: AppColors.onEmberAccent)),
+                            ),
+                        ],
+                        const SizedBox(height: 22),
+                        Container(
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.05),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                          child: Column(
+                            children: [
+                              _stageRow('Request submitted', done: true, showDivider: true),
+                              _stageRow('Waiting for a donor to accept', done: false, showSpinner: !_searchPhaseOver, showDivider: false),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const SizedBox(height: 10),
-                      RadarSearch(bloodGroup: widget.bloodGroup, found: _compatibleAvailableCount, size: 228),
-                      const SizedBox(height: 22),
-                      Text(_searchPhaseOver ? 'Still waiting' : 'Searching', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, letterSpacing: 0.2, color: AppColors.onEmberEyebrow)),
-                      const SizedBox(height: 10),
-                      Text(
-                        _searchPhaseOver ? "No match confirmed yet — this screen updates the moment a donor accepts" : 'Visible now to compatible donors nearby',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.onEmberStrong, height: 1.35),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.warmPageBackground, foregroundColor: AppColors.gradientEmberMid),
+                        onPressed: _cancelling ? null : _keepWaitingInBackground,
+                        icon: const RbIcon(RbGlyph.hourglass, size: 16),
+                        label: const Text('Keep waiting in background'),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Text(
-                        _compatibleAvailableCount == null
-                            ? _waitingLabel
-                            : '$_waitingLabel · $_compatibleAvailableCount compatible donor${_compatibleAvailableCount == 1 ? '' : 's'} available',
+                        'Your request stays live for donors. The Request tab updates the moment someone accepts.',
                         textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 11.5, color: Colors.white.withValues(alpha: 0.5)),
+                        style: TextStyle(fontSize: 11.5, color: Colors.white.withValues(alpha: 0.5), height: 1.4),
                       ),
-                      const SizedBox(height: 22),
-                      Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.05),
-                          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-                          borderRadius: BorderRadius.circular(18),
-                        ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Column(
-                          children: [
-                            _stageRow('Request submitted', done: true, showDivider: true),
-                            _stageRow('Waiting for a donor to accept', done: false, showSpinner: !_searchPhaseOver, showDivider: false),
-                          ],
-                        ),
+                      const SizedBox(height: 4),
+                      TextButton(
+                        onPressed: _cancelling ? null : _cancel,
+                        child: Text(_cancelling ? 'Cancelling…' : 'Cancel this request', style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.55))),
                       ),
                     ],
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: AppColors.warmPageBackground, foregroundColor: AppColors.gradientEmberMid),
-                      onPressed: _cancelling ? null : _keepWaitingInBackground,
-                      icon: const RbIcon(RbGlyph.hourglass, size: 16),
-                      label: const Text('Keep waiting in background'),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Your request stays live for donors. The Request tab updates the moment someone accepts.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11.5, color: Colors.white.withValues(alpha: 0.5), height: 1.4),
-                    ),
-                    const SizedBox(height: 4),
-                    TextButton(
-                      onPressed: _cancelling ? null : _cancel,
-                      child: Text(_cancelling ? 'Cancelling…' : 'Cancel this request', style: TextStyle(fontSize: 13, color: Colors.white.withValues(alpha: 0.55))),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

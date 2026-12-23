@@ -1,11 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/backend.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/blood_group_droplet.dart';
 import '../widgets/confirm_sheet.dart';
+import '../widgets/rb_icon.dart';
+import '../widgets/rb_ui.dart';
 import '../widgets/ring_field.dart';
+import 'about_screen.dart';
 import 'cancel_confirm_screen.dart';
 
 /// Terminal-failure composition per Visual Richness Proposal #12: dashed
@@ -27,6 +32,27 @@ class _NoDonorFoundScreenState extends State<NoDonorFoundScreen> {
 
   void _goHome() {
     Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  /// A maps search the phone runs around wherever the person is.
+  static final _bloodBanksNearby = Uri.https('www.google.com', '/maps/search/', {'api': '1', 'query': 'blood bank'});
+
+  Future<void> _open(Uri uri) async {
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication).catchError((_) => false);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Couldn’t open that on this phone.')));
+    }
+  }
+
+  /// Group, units and place only — never a name or phone number.
+  Future<void> _share(Map<String, dynamic> request) async {
+    final group = request['blood_group'] as String? ?? '';
+    final units = (request['units_needed'] as num?)?.toInt() ?? 1;
+    final place = Backend.shortPlace(request['location_label'] as String?, fallback: '');
+    await SharePlus.instance.share(ShareParams(
+      text: '$group blood needed: $units unit${units == 1 ? '' : 's'}${place.isEmpty ? '' : ' at $place'}. '
+          'Can you donate, or do you know someone who can? Rakta Bandhan connects donors nearby: ${AboutScreen.shareUrl}',
+    ));
   }
 
   Future<void> _cancel() async {
@@ -56,11 +82,18 @@ class _NoDonorFoundScreenState extends State<NoDonorFoundScreen> {
         child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           future: FirebaseFirestore.instance.collection('requests').doc(widget.requestId).get(),
           builder: (context, snapshot) {
-            final bloodGroup = snapshot.data?.data()?['blood_group'] as String? ?? '';
+            final request = snapshot.data?.data() ?? const <String, dynamic>{};
+            final bloodGroup = request['blood_group'] as String? ?? '';
 
             return Column(
               children: [
                 Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                SizedBox(
+                  height: 220,
                   child: LayoutBuilder(
                     builder: (context, constraints) {
                       final px = constraints.maxWidth / 390;
@@ -88,7 +121,7 @@ class _NoDonorFoundScreenState extends State<NoDonorFoundScreen> {
                       const Text('Still searching', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.1, color: AppColors.warmAmberText)),
                       const SizedBox(height: 10),
                       Text(
-                        'No donor within 15 km yet',
+                        'No donor within ${alertRadiusKm(request['urgency'] as String?).round()} km yet',
                         style: AppTextStyles.display(fontSize: 26, color: AppColors.textPrimaryWarm, height: 1.18),
                       ),
                       const SizedBox(height: 12),
@@ -102,10 +135,32 @@ class _NoDonorFoundScreenState extends State<NoDonorFoundScreen> {
                       Container(height: 1, color: AppColors.dividerWarm),
                       const SizedBox(height: 16),
                       const Text(
-                        "The request stays open for 6 hours. You'll be notified the moment someone accepts — you don't need to keep this screen open.",
+                        "The request stays open for $requestExpiryHours hours. You'll be notified the moment someone accepts — you don't need to keep this screen open.",
                         style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
                       ),
                     ],
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20),
+                  child: RbSectionLabel('What you can do now'),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: RbListGroup(
+                    children: [
+                      RbRow(icon: RbGlyph.building, title: 'Call a blood bank near you', subtitle: 'Find one on the map and ask about stock', onTap: () => _open(_bloodBanksNearby)),
+                      RbRow(icon: RbGlyph.globe, title: 'Check stock on e-RaktKosh', subtitle: 'The national blood bank portal', onTap: () => _open(Uri.parse('https://eraktkosh.mohfw.gov.in'))),
+                      RbRow(icon: RbGlyph.phone, title: 'Emergency: call 108', subtitle: 'Ambulance and emergency care', onTap: () => _open(Uri(scheme: 'tel', path: '108'))),
+                      RbRow(icon: RbGlyph.phone, title: 'Call 112', subtitle: 'National emergency number', onTap: () => _open(Uri(scheme: 'tel', path: '112'))),
+                      RbRow(icon: RbGlyph.phone, title: 'Call 104', subtitle: 'Health helpline in Tamil Nadu', onTap: () => _open(Uri(scheme: 'tel', path: '104'))),
+                      RbRow(icon: RbGlyph.share, title: 'Share this request on WhatsApp', subtitle: 'Friends and family may know a donor', onTap: () => _share(request)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                      ],
+                    ),
                   ),
                 ),
                 Padding(

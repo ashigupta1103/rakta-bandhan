@@ -1,0 +1,217 @@
+---
+import { Image } from 'astro:assets';
+import { Phone } from '@lucide/astro';
+import mark from '../assets/mark.png';
+import { nav } from '../lib/site';
+
+const here = Astro.url.pathname.replace(/\.html$/, '');
+const isCurrent = (href: string) => here === href || here.startsWith(`${href}/`);
+const more = [
+  { label: 'Partner with us', href: '/partner' },
+  { label: 'Help and contact', href: '/support' },
+];
+---
+
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="Rakta Bandhan, home page">
+      <Image src={mark} alt="" height={38} densities={[1, 2, 3]} loading="eager" />
+      <span>Rakta Bandhan</span>
+    </a>
+    <nav aria-label="Main">
+      {nav.map((l) => <a href={l.href} aria-current={isCurrent(l.href) ? 'page' : undefined}>{l.label}</a>)}
+    </nav>
+    <a class="btn quiet need" href="/need-blood" aria-current={isCurrent('/need-blood') ? 'page' : undefined}>Need blood now</a>
+    <button class="menu-button" type="button" popovertarget="menu">Menu</button>
+  </div>
+
+  <div id="menu" popover aria-label="Menu">
+    <nav aria-label="Menu">
+      {[...nav, ...more].map((l) => <a href={l.href} aria-current={isCurrent(l.href) ? 'page' : undefined}>{l.label}</a>)}
+    </nav>
+    <div class="calls">
+      <a class="btn" href="tel:108"><Phone size={18} aria-hidden="true" />Ambulance 108</a>
+      <a class="btn quiet" href="tel:112"><Phone size={18} aria-hidden="true" />Emergency 112</a>
+    </div>
+  </div>
+</header>
+
+<script>
+  // Links to a section of the page we are already on do not reload it, so close the menu.
+  const menu = document.getElementById('menu');
+  menu?.addEventListener('click', (e) => {
+    if ((e.target as Element).closest('a')) menu.hidePopover();
+  });
+</script>
+
+<style>
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    border-bottom: 1px solid var(--border);
+    background: var(--ground);
+  }
+
+  /* No line until the page has moved, where the browser can tell. */
+  @supports (animation-timeline: scroll()) {
+    .site-header {
+      animation: line linear both;
+      animation-timeline: scroll();
+      animation-range: 0 60px;
+    }
+
+    @keyframes line {
+      from {
+        border-color: transparent;
+      }
+    }
+  }
+
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 60px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+    font: 600 1.25rem/1 var(--serif);
+    letter-spacing: -0.01em;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  .brand img {
+    width: auto;
+    height: 34px;
+  }
+
+  .bar nav {
+    display: none;
+  }
+
+  .need {
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 0.9375rem;
+    white-space: nowrap;
+  }
+
+  .menu-button {
+    min-height: 44px;
+    margin-right: -10px;
+    padding: 8px 10px;
+    border: 0;
+    background: none;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  #menu {
+    position: fixed;
+    inset: 61px 0 0;
+    width: 100%;
+    height: calc(100dvh - 61px);
+    margin: 0;
+    padding: 8px var(--gutter) 28px;
+    border: 0;
+    background: var(--ground);
+    color: var(--ink);
+    overflow-y: auto;
+  }
+
+  #menu:popover-open {
+    display: flex;
+    flex-direction: column;
+  }
+
+  #menu nav a {
+    display: block;
+    padding: 15px 0;
+    border-bottom: 1px solid var(--border);
+    font: 500 1.625rem/1.2 var(--serif);
+    text-decoration: none;
+  }
+
+  #menu a[aria-current] {
+    color: var(--red);
+  }
+
+  .calls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: auto;
+    padding-top: 28px;
+  }
+
+  .calls .btn {
+    padding-inline: 10px;
+    font-size: 1rem;
+  }
+
+  @media (max-width: 479px) {
+    .brand {
+      gap: 7px;
+      font-size: 1.0625rem;
+    }
+
+    .brand img {
+      height: 30px;
+    }
+
+    .need {
+      padding-inline: 11px;
+      font-size: 0.875rem;
+    }
+  }
+
+  @media (max-width: 349px) {
+    .brand span {
+      display: none;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .bar {
+      gap: 28px;
+      height: 76px;
+    }
+
+    .brand {
+      font-size: 1.4375rem;
+    }
+
+    .brand img {
+      height: 40px;
+    }
+
+    .bar nav {
+      display: flex;
+      gap: 28px;
+    }
+
+    .bar nav a {
+      padding-block: 10px;
+      font-weight: 500;
+      text-decoration: none;
+      text-decoration-thickness: 2px;
+      text-underline-offset: 8px;
+    }
+
+    .bar nav a:is(:hover, [aria-current]) {
+      text-decoration: underline;
+      text-decoration-color: var(--red);
+      text-decoration-thickness: 2px;
+    }
+
+    .menu-button {
+      display: none;
+    }
+  }
+</style>

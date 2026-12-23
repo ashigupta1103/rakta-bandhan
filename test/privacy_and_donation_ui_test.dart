@@ -25,7 +25,7 @@ void main() {
     for (final title in ['Your phone number', 'Your exact location', 'Your profile photo', 'Your ID proof']) {
       expect(t.getTopLeft(find.text(title)).dy, greaterThan(cannot), reason: '$title must be under "cannot see"');
     }
-    for (final title in ['Your name and username', 'Your blood group and availability', 'Your neighbourhood', 'Chats and calls']) {
+    for (final title in ['Your first name and username', 'Your name on requests', 'Your blood group and availability', 'Your neighbourhood', 'Chats and calls']) {
       final y = t.getTopLeft(find.text(title)).dy;
       expect(y, inExclusiveRange(can, cannot), reason: '$title must be under "can see"');
     }

@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../firebase_options.dart';
 import 'backend.dart';
@@ -75,9 +77,13 @@ Future<void> callkitBackgroundHandler(CallEvent event) async {
 
 /// Everything push: permission, the device token, topic subscriptions,
 /// the native ringing call screen, and routing a tapped notification.
-class PushService {
+class PushService with WidgetsBindingObserver {
   PushService._();
   static final PushService instance = PushService._();
+
+  /// Phones only: web and desktop builds have no push.
+  static bool get supported => _pushSupported;
+  static const _refusedKey = 'rb_push_refused';
 
   final _taps = StreamController<PushTarget>.broadcast();
   final _notices = StreamController<ForegroundNotice>.broadcast();
@@ -86,6 +92,10 @@ class PushService {
   IncomingCall? _pendingAccept;
   StreamSubscription<String>? _tokenSub;
   String? _subscribedGroupTopic;
+  // Set by the signed-in shell's first registerDevice, cleared on sign-out:
+  // only then does coming back to the foreground re-register.
+  bool _registered = false;
+  Future<void>? _registering;
 
   /// Notification taps. A tap that launched the app is held until the
   /// signed-in shell asks for it with [takePendingTap].
@@ -110,6 +120,7 @@ class PushService {
   /// Once, from main() after Firebase.initializeApp.
   Future<void> init() async {
     if (!_pushSupported) return;
+    WidgetsBinding.instance.addObserver(this);
     FirebaseMessaging.onBackgroundMessage(firebaseBackgroundMessageHandler);
     FirebaseMessaging.onMessage.listen(_onForeground);
     FirebaseMessaging.onMessageOpenedApp.listen((m) => _emitTap(_targetOf(m.data)));
@@ -133,31 +144,81 @@ class PushService {
     } catch (_) {}
   }
 
-  /// After sign-in (MainNavigationScreen): permission prompt, token, and
-  /// topics for admin broadcasts. Safe to call on every launch.
-  Future<void> registerDevice({String? bloodGroup}) async {
-    if (!_pushSupported) return;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _registered && Backend.instance.currentUser != null) registerDevice();
+  }
+
+  /// Whether this phone allows notifications. Null where there is no push.
+  Future<bool?> notificationsAllowed() async {
+    if (!_pushSupported) return null;
     try {
-      final messaging = FirebaseMessaging.instance;
-      final settings = await messaging.requestPermission(alert: true, sound: true, badge: true);
-      if (settings.authorizationStatus == AuthorizationStatus.denied) return;
+      return _allowed((await FirebaseMessaging.instance.getNotificationSettings()).authorizationStatus);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The system notification prompt: TurnOnAlertsScreen, the urgent-alert
+  /// opt-in and the "Turn on notifications" cards. A refusal is remembered,
+  /// because once refused a phone stops showing its dialog and the cards
+  /// offer "Open settings" instead ([refusedBefore]).
+  Future<bool> requestPermission() async {
+    if (!_pushSupported) return false;
+    try {
+      final settings = await FirebaseMessaging.instance.requestPermission(alert: true, sound: true, badge: true);
+      final allowed = _allowed(settings.authorizationStatus);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_refusedKey, !allowed);
+      if (allowed && Backend.instance.currentUser != null) unawaited(registerDevice());
+      return allowed;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> refusedBefore() async {
+    try {
+      return (await SharedPreferences.getInstance()).getBool(_refusedKey) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool _allowed(AuthorizationStatus s) => s == AuthorizationStatus.authorized || s == AuthorizationStatus.provisional;
+
+  /// The signed-in shell calls this on every start, and it runs again each
+  /// time the app comes back to the foreground: this phone's token goes on
+  /// the profile (only when it holds a different one: another phone, or a
+  /// token the server dropped), plus the broadcast topics. It never prompts;
+  /// that is [requestPermission]'s job. Token and topics are separate tries,
+  /// so one failing never skips the other.
+  Future<void> registerDevice() {
+    if (!_pushSupported) return Future.value();
+    _registered = true;
+    return _registering ??= _register().whenComplete(() => _registering = null);
+  }
+
+  Future<void> _register() async {
+    final messaging = FirebaseMessaging.instance;
+    String? bloodGroup;
+    try {
+      final profile = (await Backend.instance.myDonorDoc()).data();
+      bloodGroup = profile?['blood_group'] as String?;
       final token = await messaging.getToken();
-      if (token != null) await Backend.instance.savePushToken(token);
+      if (profile != null && token != null && profile['fcm_token'] != token) await Backend.instance.savePushToken(token);
       _tokenSub ??= messaging.onTokenRefresh.listen((t) => Backend.instance.savePushToken(t).catchError((_) {}));
+    } catch (_) {
+      // Offline or signed out: the next start or resume tries again.
+    }
+    try {
       await messaging.subscribeToTopic('all');
+      // Unknown group (profile unreadable): leave the current topic alone.
       final groupTopic = bloodGroup == null ? null : bloodGroupTopic(bloodGroup);
-      if (groupTopic != _subscribedGroupTopic) {
+      if (groupTopic != null && groupTopic != _subscribedGroupTopic) {
         if (_subscribedGroupTopic != null) await messaging.unsubscribeFromTopic(_subscribedGroupTopic!);
-        if (groupTopic != null) await messaging.subscribeToTopic(groupTopic);
+        await messaging.subscribeToTopic(groupTopic);
         _subscribedGroupTopic = groupTopic;
-      }
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        // Android 13+ asks separately for the call screen's notification.
-        await FlutterCallkitIncoming.requestNotificationPermission({
-          'title': 'Allow call notifications',
-          'rationaleMessagePermission': 'Rakta Bandhan needs notifications to ring when a donor or requester calls you.',
-          'postNotificationMessageRequired': 'Turn on notifications in Settings so calls can ring on this phone.',
-        });
       }
     } catch (_) {
       // Push is best effort — the in-app listeners still work.
@@ -168,6 +229,7 @@ class PushService {
   /// meant for that account.
   Future<void> unregisterDevice() async {
     if (!_pushSupported) return;
+    _registered = false;
     try {
       final messaging = FirebaseMessaging.instance;
       await messaging.unsubscribeFromTopic('all');

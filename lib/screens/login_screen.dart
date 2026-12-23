@@ -37,9 +37,9 @@ String friendlyAuthError(Object e) {
   return Backend.authErrorMessage(e);
 }
 
-/// Sign in. With [kEmailCodeLive] there is no password: enter your email
-/// and we send a 6-digit code (LoginCodeScreen). Until then (free Firebase
-/// plan) it is email + password, and a new account passes through a labelled
+/// Sign in. With [kEmailCodeLive] (the store build) there is no password:
+/// enter your email and we send a 6-digit code (LoginCodeScreen). Development
+/// builds use email + password, and a new account passes through a labelled
 /// simulation of the email check (EmailVerifyScreen). Either way a new
 /// account then completes registration.
 class LoginScreen extends StatefulWidget {

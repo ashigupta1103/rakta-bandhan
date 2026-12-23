@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/backend.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/two_person_connection.dart';
 import 'match_contact_screen.dart';
@@ -106,79 +108,82 @@ class _SuccessConnection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.gradientEmberStart,
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment(-0.25, -1),
-            end: Alignment(0.25, 1),
-            colors: [AppColors.gradientEmberStart, AppColors.gradientEmberMid, AppColors.gradientEmberEnd],
-            stops: [0, 0.68, 1],
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.systemBarsOnDark,
+      child: Scaffold(
+        backgroundColor: AppColors.gradientEmberStart,
+        body: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment(-0.25, -1),
+              end: Alignment(0.25, 1),
+              colors: [AppColors.gradientEmberStart, AppColors.gradientEmberMid, AppColors.gradientEmberEnd],
+              stops: [0, 0.68, 1],
+            ),
           ),
-        ),
-        child: SafeArea(
-          child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-            future: FirebaseFirestore.instance.collection('requests').doc(requestId).get(),
-            builder: (context, requestSnap) {
-              if (!requestSnap.hasData) {
-                return const Center(child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white));
-              }
-              final request = requestSnap.data!.data() ?? {};
-              final bloodGroup = request['blood_group'] as String? ?? '';
-              final units = request['units_needed'] ?? 1;
-              final location = Backend.shortPlace(request['location_label'] as String?, fallback: 'the requester');
-              // requester_name is denormalized onto the request doc at
-              // creation (see Backend.createRequest) specifically so this
-              // screen never needs to read donors/{requester_uid} directly
-              // — under firestore.rules that doc is owner/admin-only.
-              final name = request['requester_name'] as String? ?? 'the requester';
-              final initials = name.trim().isEmpty || name == 'the requester'
-                  ? '?'
-                  : initialsOf(name.trim());
+          child: SafeArea(
+            child: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              future: FirebaseFirestore.instance.collection('requests').doc(requestId).get(),
+              builder: (context, requestSnap) {
+                if (!requestSnap.hasData) {
+                  return const Center(child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white));
+                }
+                final request = requestSnap.data!.data() ?? {};
+                final bloodGroup = request['blood_group'] as String? ?? '';
+                final units = request['units_needed'] ?? 1;
+                final location = Backend.shortPlace(request['location_label'] as String?, fallback: 'the requester');
+                // requester_name is denormalized onto the request doc at
+                // creation (see Backend.createRequest) specifically so this
+                // screen never needs to read donors/{requester_uid} directly
+                // — under firestore.rules that doc is owner/admin-only.
+                final name = request['requester_name'] as String? ?? 'the requester';
+                final initials = name.trim().isEmpty || name == 'the requester'
+                    ? '?'
+                    : initialsOf(name.trim());
 
-              return Column(
-                children: [
-                  const SizedBox(height: 48),
-                  Expanded(child: TwoPersonConnection(leftLabel: 'You', rightInitials: initials)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 28),
-                    child: Column(
-                      children: [
-                        const Text("You're connected", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.1, color: AppColors.onEmberEyebrow)),
-                        const SizedBox(height: 12),
-                        Text(
-                          '${name == 'the requester' ? 'The requester' : name} is\nexpecting you',
-                          textAlign: TextAlign.center,
-                          style: AppTextStyles.display(fontSize: 28, color: AppColors.onEmberStrong, height: 1.2),
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          '$bloodGroup · $units unit${units == 1 ? '' : 's'} · $location',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13.5, color: AppColors.onEmberMuted, height: 1.6),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(28, 0, 28, 20),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.warmPageBackground, foregroundColor: AppColors.gradientEmberMid),
-                        onPressed: () => Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(builder: (context) => MatchContactScreen(requestId: requestId)),
-                        ),
-                        child: const Text('View contact details', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                return Column(
+                  children: [
+                    const SizedBox(height: 48),
+                    Expanded(child: TwoPersonConnection(leftLabel: 'You', rightInitials: initials)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 28),
+                      child: Column(
+                        children: [
+                          const Text("You're connected", style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, letterSpacing: 0.1, color: AppColors.onEmberEyebrow)),
+                          const SizedBox(height: 12),
+                          Text(
+                            '${name == 'the requester' ? 'The requester' : name} is\nexpecting you',
+                            textAlign: TextAlign.center,
+                            style: AppTextStyles.display(fontSize: 28, color: AppColors.onEmberStrong, height: 1.2),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            '$bloodGroup · $units unit${units == 1 ? '' : 's'} · $location',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 13.5, color: AppColors.onEmberMuted, height: 1.6),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
-              );
-            },
+                    const SizedBox(height: 24),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(28, 0, 28, 20),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(backgroundColor: AppColors.warmPageBackground, foregroundColor: AppColors.gradientEmberMid),
+                          onPressed: () => Navigator.pushReplacement(
+                            context,
+                            MaterialPageRoute(builder: (context) => MatchContactScreen(requestId: requestId)),
+                          ),
+                          child: const Text('View contact details', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),

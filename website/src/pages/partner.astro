@@ -1,0 +1,87 @@
+---
+import Base from '../layouts/Base.astro';
+import { mailto } from '../lib/site';
+
+const ways = [
+  ['Hospitals and blood banks', 'Tell families about the app at the moment they need it, and tell us what your team needs from a donor who walks in.', 'Hospital or blood bank'],
+  ['Rotary clubs and other groups', 'Open Rakta Bandhan in your city. You bring the members and the camps. The app is ready to use.', 'Club or group'],
+  ['Colleges and offices', 'Sign up donors on one day, so that a whole campus or office can be asked when someone nearby needs blood.', 'College or office'],
+  ['Companies and CSR teams', 'Pay for donation drives, donor certificates or running costs. Your name never appears on a blood request or in an emergency.', 'Company or CSR'],
+];
+---
+
+<Base
+  title="Partner with Rakta Bandhan: hospitals, clubs, colleges, companies"
+  description="Help bring a free blood donor app to your hospital, club, college or city. Write to the Rotary club team in Chennai that runs it."
+>
+  <div class="page wrap">
+    <h1>Help more people find a donor</h1>
+    <p class="lead">A donor app works when enough people nearby have joined. That takes hospitals, clubs, colleges and companies.</p>
+    <ul class="ways">
+      {
+        ways.map(([who, what, subject]) => (
+          <li>
+            <h2>{who}</h2>
+            <p>{what}</p>
+            <a href={mailto(`Partner with Rakta Bandhan: ${subject}`, 'Organisation: \nCity: \nYour name: \nWhat you have in mind: \n')}>Write to us<span class="sr-only"> about {who.toLowerCase()}</span></a>
+          </li>
+        ))
+      }
+    </ul>
+    <div class="terms">
+      <h2>What we will not do</h2>
+      <p>We do not sell blood, donor details or places in the queue. Partners never see phone numbers or addresses. We only name a partner here once they have agreed in writing.</p>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .ways {
+    margin-top: clamp(40px, 6vw, 72px);
+  }
+
+  li {
+    display: grid;
+    gap: 10px 72px;
+    padding-block: 30px;
+    border-top: 1px solid var(--border);
+  }
+
+  h2 {
+    font-size: clamp(1.5rem, 2.6vw, 2rem);
+    line-height: 1.2;
+  }
+
+  li p {
+    max-width: 52ch;
+    color: var(--ink-2);
+  }
+
+  li a {
+    width: fit-content;
+    padding-block: 8px;
+    font-weight: 600;
+  }
+
+  .terms {
+    margin-top: 12px;
+    padding: clamp(28px, 5vw, 48px);
+    border-radius: var(--radius-lg);
+    background: var(--sand);
+  }
+
+  .terms p {
+    max-width: 62ch;
+    margin-top: 12px;
+  }
+
+  @media (min-width: 900px) {
+    li {
+      grid-template-columns: 5fr 6fr;
+    }
+
+    li h2 {
+      grid-row: span 2;
+    }
+  }
+</style>

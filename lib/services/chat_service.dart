@@ -172,6 +172,8 @@ class ChatService {
       ...message,
       'sender_uid': _uid,
       'sent_at': FieldValue.serverTimestamp(),
+      // Firestore TTL deletes every message 180 days after it was sent.
+      'purge_at': Timestamp.fromDate(DateTime.now().add(const Duration(days: 180))),
     });
     batch.update(_request(requestId), {
       'last_message': {'text': preview, 'sender_uid': _uid, 'sent_at': FieldValue.serverTimestamp()},
@@ -185,6 +187,14 @@ class ChatService {
     if (trimmed.isEmpty) return Future.value();
     if (trimmed.length > 1000) trimmed = trimmed.substring(0, 1000);
     return _send(requestId, amRequester, {'kind': 'text', 'text': trimmed}, trimmed);
+  }
+
+  /// "Share my number": the sender's phone from their own private profile,
+  /// as an ordinary text message. Only ever sent after the user confirms.
+  Future<void> shareMyNumber(String requestId, {required bool amRequester}) async {
+    final phone = ((await _db.collection('donors').doc(_uid).get()).data()?['phone'] as String? ?? '').trim();
+    if (phone.isEmpty) throw StateError('No phone number on your profile.');
+    await sendText(requestId, 'My phone number: $phone', amRequester: amRequester);
   }
 
   /// A pin the other person can open in their maps app — the hospital, or

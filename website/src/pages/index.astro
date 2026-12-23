@@ -1,0 +1,122 @@
+---
+import Base from '../layouts/Base.astro';
+import Loom from '../components/Loom.astro';
+import Forward from '../components/Forward.astro';
+import Steps from '../components/Steps.astro';
+import Tags from '../components/Tags.astro';
+import Knot from '../components/Knot.astro';
+import Who from '../components/Who.astro';
+import PostList from '../components/PostList.astro';
+import Opens from '../components/Opens.astro';
+import { APP_IS_LIVE, appLink } from '../lib/site';
+import { getPosts } from '../lib/posts';
+
+const posts = await getPosts();
+const picks = [...posts.filter((p) => p.data.featured), ...posts.filter((p) => !p.data.featured)].slice(0, 3);
+---
+
+<Base
+  title="Rakta Bandhan, the blood donor app for Chennai"
+  description="Need blood? See who can give. Rakta Bandhan is a free app that alerts compatible donors near the hospital and connects you with the first one who accepts."
+>
+  <section class="hero">
+    <div class="wrap">
+      <div class="top">
+        <h1>Need blood? See who can give.</h1>
+        <p class="lead">
+          Rakta Bandhan is a free app that alerts compatible donors near the hospital.{' '}
+          {APP_IS_LIVE ? 'It works in Chennai today.' : 'It is not out yet, and Chennai comes first.'}
+        </p>
+      </div>
+      <Loom />
+      <div class="foot">
+        <div class="actions">
+          <a class="btn" href="/need-blood#write" data-write>Write a blood request</a>
+          <a class="btn quiet" href={APP_IS_LIVE ? appLink.href : '#opens'}>{appLink.label}</a>
+        </div>
+        <p class="small">For whole blood and red cells. The hospital always makes the final match.</p>
+      </div>
+    </div>
+  </section>
+  <Forward />
+  <Steps />
+  <Tags />
+  <Knot />
+  <Who />
+  <section class="section">
+    <div class="wrap">
+      <div class="blog-head">
+        <h2>Read this before you need it</h2>
+        <a href="/blog">All articles</a>
+      </div>
+      <PostList posts={picks} />
+    </div>
+  </section>
+  <Opens />
+</Base>
+
+<style>
+  .hero {
+    padding-block: 28px 64px;
+  }
+
+  .top {
+    margin-bottom: 26px;
+  }
+
+  .top .lead {
+    margin-top: 14px;
+    max-width: 38ch;
+  }
+
+  .foot {
+    display: grid;
+    gap: 14px;
+    margin-top: 14px;
+  }
+
+  .blog-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px 32px;
+    margin-bottom: 36px;
+  }
+
+  .blog-head a {
+    padding-block: 10px;
+    font-weight: 600;
+  }
+
+  @media (max-width: 479px) {
+    .hero .btn {
+      flex: 1 1 100%;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .hero {
+      padding-block: 32px 80px;
+    }
+
+    .top {
+      display: grid;
+      grid-template-columns: 7fr 4fr;
+      align-items: end;
+      gap: 56px;
+      margin-bottom: 24px;
+    }
+
+    .top .lead {
+      margin: 0 0 10px;
+    }
+
+    .foot {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+  }
+</style>

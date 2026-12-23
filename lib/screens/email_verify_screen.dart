@@ -6,10 +6,11 @@ import 'entry_route.dart';
 import 'login_screen.dart';
 import 'simulated_code_screen.dart';
 
-/// The "check your email" step right after sign-up (free-plan sign-in): a
-/// labelled simulation (see [SimulatedCodeScreen]) until an email sender
-/// exists. No email is sent and the address stays unproven; the rules accept
-/// that until `config/features.email_verified_required` is switched on.
+/// The "check your email" step right after sign-up in development builds
+/// (password sign-in; the store build signs in with an emailed code): a
+/// labelled simulation (see [SimulatedCodeScreen]). No email is sent and the
+/// address stays unproven; the rules accept that until
+/// `config/features.email_verified_required` is switched on.
 class EmailVerifyScreen extends StatelessWidget {
   final String email;
 

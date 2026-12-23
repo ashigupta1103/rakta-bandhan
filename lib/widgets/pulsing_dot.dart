@@ -15,12 +15,17 @@ class PulsingDot extends StatefulWidget {
 }
 
 class _PulsingDotState extends State<PulsingDot> with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
+  late final AnimationController _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400));
 
   @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))..repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reduced motion: the solid dot alone (at 0 the ring hides behind it).
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override

@@ -1,4 +1,53 @@
-# Running cost: year-1 plan (₹40,000 budget)
+# Running cost
+
+## Running cost: 5,000 monthly users, 1 lakh registered by end of 2027 (owner's scenario, 2026-10-28)
+
+**Assumptions:** ≈ 5,000 monthly active users ≈ 1,000–1,500 a day; 1 lakh registered by Dec 2027 (≈ 7,000 new a month); Rs 96 per $; 18% GST included. Firestore is priced at the multi-region list rate ($0.06 per 100k reads) as a ceiling; Mumbai is the same or cheaper. Google's Rs 28,797 trial credit pays all Google Cloud bills until **25 Jan 2027**.
+
+### One-time and paid-upfront costs (not monthly)
+| Item | Cost | When |
+|---|---|---|
+| Google Play developer account | $25 ≈ **Rs 2,400** | once, forever |
+| Domain raktabandhan.com (GoDaddy) | ≈ **Rs 500–1,000** for year 1 (promo); renewal ≈ Rs 1,500–2,000 a year. Buying 2–3 years upfront locks the price | upfront |
+| Apple Developer Program (iOS) | $99 ≈ **Rs 9,900 a year** | upfront, yearly, from the iOS launch |
+| D-U-N-S number, Firebase, Cloudflare, AWS, Codemagic accounts | Rs 0 | — |
+
+### Monthly running cost
+| Service | What it does | Monthly | How it's worked out |
+|---|---|---|---|
+| Firestore database | all app data | **Rs 300–400** | ≈ 120 reads per active user a day + ≈ 30k function reads a day → ≈ 4 M paid reads a month; writes stay in the free 20k a day; 1 lakh profiles ≈ 0.4 GB, under the free 1 GiB |
+| Firestore backups (PITR + daily) | undo mistakes | Rs 20 | database under 1 GB |
+| Artifact Registry | function images | Rs 60 | ≈ 0.5–1 GB beyond the free 0.5 GB |
+| Cloud Functions, Cloud Scheduler (3 jobs), Logging, Secret Manager | push, sign-in codes, jobs | Rs 0 | ≈ 0.3 M invocations (2 M free); 3 scheduler jobs free |
+| Firebase Auth, FCM push, Crashlytics, Analytics, App Check, Hosting | | Rs 0 | free |
+| Google Maps SDK, LocationIQ | maps, address search | Rs 0 | mobile maps free; LocationIQ 5,000 a day free |
+| **Amazon SES** | sign-in code emails | **Rs 110–180** | ≈ 10,000 emails a month × $0.10 (or $0.16 on the Essentials plan) per 1,000 |
+| Cloudflare Workers | photos, call set-up | **Rs 0** | ≈ 25–30k requests a day, under the free 100k. Workers Paid ($5 ≈ Rs 570) only if daily requests pass ≈ 70k |
+| Cloudflare R2, TURN relay, DNS, Email Routing | photos, calls, support@ mail | Rs 0 | free tiers (10 GB photos, 1,000 GB relay) |
+| **Total (Android + iOS share one backend)** | | **≈ Rs 500–700** | |
+| + phone verification from v1.1 (Truecaller free + WhatsApp OTP) | | + Rs 350–700 | ≈ Rs 0.14 per WhatsApp code, about half the signups |
+| **Total with phone verification** | | **≈ Rs 850–1,400** | |
+
+### From the end-November 2026 launch to the end of 2027
+**One-time / upfront (till Dec 2027):** Play Rs 2,400 + domain Rs 2,000–3,000 (year 1 at the offer price + the October 2027 renewal) + Apple Rs 9,900 (paid Dec 2026, covers to Dec 2027) ≈ **Rs 14,300–15,300**.
+
+**Running:**
+| Months | Per month | Why |
+|---|---|---|
+| Dec 2026 | Rs 110–180 | Google bills paid by the trial credit; only SES |
+| Jan 2027 | Rs 550–1,000 | trial credit ends 25 Jan; phone verification starts |
+| Feb – Dec 2027 (11 months) | Rs 850–1,400 | the steady 5,000-monthly-user bill |
+| **Running total** | **≈ Rs 10,000–16,500** | |
+
+**Grand total by Dec 2027 ≈ Rs 25,000–32,000.**
+
+The first real Google bill arrives for February 2027. **Move the trial to a paid billing account before 25 Jan 2027**, or the project can be suspended.
+
+**Against the Rs 3,000–4,000 ceiling:** the steady monthly bill is about Rs 500–1,400, roughly a third of the limit. The headroom covers growth: at about 15,000 monthly users the same model gives about Rs 2,000–2,500 a month (with Workers Paid).
+
+**What would change it:** a launch spike of 10,000 users a day for a couple of weeks adds ≈ Rs 1,500 of Firestore reads that month (covered by the trial credit before 25 Jan 2027) and may need Workers Paid that month. A screen re-subscribing in a loop is the one real bill risk: set the Google Cloud budget alert at Rs 3,000 and check usage every 2 days in month 1.
+
+# Year-1 plan (₹40,000 budget, 2026-09)
 
 **Load assumed:** 1,00,000 signups in year 1 (about 50,000 in the launch month, then about 4,500 a month). About 2–4% of registered users open the app on a given day; up to 10,000 a day in the launch weeks.
 **Exchange rate:** ₹96/$ (Sep 2026). **Google Cloud and Meta bills from India carry 18% GST**, which is included below.

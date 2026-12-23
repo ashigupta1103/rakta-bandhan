@@ -1,0 +1,132 @@
+---
+import Base from '../layouts/Base.astro';
+import { APP_IS_LIVE, EMAIL, mailto } from '../lib/site';
+
+const questions: [string, string][] = [
+  ['Is it free?', 'Yes, for people who need blood and for people who give it. Nobody should ever ask you for money for blood through Rakta Bandhan. If they do, report them.'],
+  ['Can I use it today?', APP_IS_LIVE ? 'Yes. The Android app is on Google Play, starting in Chennai. An iPhone app follows later.' : 'Not yet. The Android app is being prepared for Google Play and starts in Chennai. An iPhone app follows later.'],
+  ['Who can see my phone number?', 'Not other users, unless you choose to share it with the person you are matched with. Our administrators can see it, so that they can help you and deal with misuse. Matched people talk by chat and call inside the app.'],
+  ['Will I always find a donor?', 'No, and we will not promise it. Your request goes to compatible donors nearby who are available, and each of them decides whether to accept. Ask the hospital and your own contacts at the same time.'],
+  ['What does “ID checked” mean?', 'One of our administrators looked at an ID that the person uploaded, and the photo was then deleted. It is not a medical check. The hospital tests every donor again.'],
+  ['Why does the app pause me after I donate?', 'Your body needs time to make new red cells, so the app sends you no new requests for 90 days. Indian rules ask women to wait 120 days, so please do not donate sooner even if the app lets you.'],
+  ['I am not getting alerts', 'Allow notifications for Rakta Bandhan in your phone’s settings, and set its battery use to unrestricted. On Xiaomi, Realme, Oppo, Vivo and OnePlus phones, also allow it to start by itself.'],
+  ['How do I delete my account?', 'In the app, open My Page, then Settings, then Delete account. If you cannot open the app, our <a href="/legal/delete-account">account deletion page</a> explains how to do it by email.'],
+  ['Someone behaved badly. What can I do?', 'Open the menu in the chat to block or report them. A person on our team reads every report. If you are in danger, call 112.'],
+];
+---
+
+<Base
+  title="Help and contact | Rakta Bandhan"
+  description="Answers about the Rakta Bandhan blood donor app, and how to reach the team by email."
+>
+  <div class="page wrap">
+    <h1>Help and contact</h1>
+    <p class="lead">For blood in an emergency, go to <a href="/need-blood">Need blood now</a>. For everything else, start here.</p>
+
+    <div class="grid">
+      <div class="questions">
+        {
+          questions.map(([q, a]) => (
+            <details>
+              <summary>{q}</summary>
+              <p set:html={a} />
+            </details>
+          ))
+        }
+      </div>
+      <aside>
+        <h2>Write to us</h2>
+        <p>People, not a machine, read this inbox. Please do not use it for an emergency.</p>
+        <p><a class="email" href={`mailto:${EMAIL}`}>{EMAIL}</a></p>
+        <p>
+          <a class="btn" href={mailto('Help with Rakta Bandhan', 'What happened: \n\nPhone model: \nEmail you signed in with: \n')}>Email the team</a>
+        </p>
+        <h3>Privacy complaints</h3>
+        <p class="small">Our Grievance Officer is named in the <a href="/legal/privacy">privacy policy</a>. Use the same address and put “Grievance” in the subject.</p>
+      </aside>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .grid {
+    display: grid;
+    gap: 56px 72px;
+    margin-top: clamp(36px, 5vw, 60px);
+  }
+
+  details {
+    border-top: 1px solid var(--border);
+  }
+
+  details:last-child {
+    border-bottom: 1px solid var(--border);
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding-block: 18px;
+    font: 600 1.375rem/1.3 var(--serif);
+    list-style: none;
+    cursor: pointer;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  summary::after {
+    content: '';
+    flex: none;
+    width: 11px;
+    height: 11px;
+    margin: -5px 5px 0 0;
+    border: solid var(--red);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    transition: transform 180ms var(--ease);
+  }
+
+  details[open] summary::after {
+    margin-top: 5px;
+    transform: rotate(-135deg);
+  }
+
+  details p {
+    max-width: 58ch;
+    padding-bottom: 24px;
+  }
+
+  aside {
+    align-self: start;
+    padding: 30px 28px;
+    border-radius: var(--radius-lg);
+    background: var(--sand);
+  }
+
+  aside h2 {
+    font-size: 1.75rem;
+  }
+
+  aside p {
+    margin-top: 12px;
+  }
+
+  aside h3 {
+    margin-top: 28px;
+  }
+
+  .email {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  @media (min-width: 900px) {
+    .grid {
+      grid-template-columns: 7fr 4fr;
+    }
+  }
+</style>

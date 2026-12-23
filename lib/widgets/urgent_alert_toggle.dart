@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/backend.dart';
-import '../services/urgent_alert_service.dart';
+import '../services/push_service.dart';
 import '../theme/app_colors.dart';
 import 'rb_ui.dart';
 import 'settings_snack_bar.dart';
@@ -51,9 +51,10 @@ class _UrgentAlertToggleState extends State<UrgentAlertToggle> {
               ),
               const SizedBox(height: 14),
               _point(RbGlyph.flame, 'Only urgent and critical requests'),
-              _point(RbGlyph.pin, 'Only within ${UrgentAlertService.radiusKm.round()} km of your registered area'),
+              _point(RbGlyph.pin, 'Only near your registered area: within ${alertRadiusKm('urgent').round()} km for urgent, ${alertRadiusKm('critical').round()} km for critical'),
               _point(RbGlyph.bellOff, 'Never while you’re unavailable or already matched'),
-              _point(RbGlyph.info, 'Rings while Rakta Bandhan is open. Alerts with the app closed arrive in an upcoming update.'),
+              _point(RbGlyph.info, 'Rings even when the app is closed, as long as notifications are allowed.'),
+              _point(RbGlyph.clock, 'To hear alerts at night, allow Rakta Bandhan in your phone’s Do Not Disturb exceptions.'),
               const SizedBox(height: 18),
               SizedBox(
                 width: double.infinity,
@@ -76,7 +77,8 @@ class _UrgentAlertToggleState extends State<UrgentAlertToggle> {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final systemAllowed = await UrgentAlertService.instance.requestPushPermission();
+      // Web and desktop have no system notifications; the in-app ring works.
+      final systemAllowed = !PushService.supported || await PushService.instance.requestPermission();
       await Backend.instance.setUrgentAlerts(true);
       messenger.showSnackBar(systemAllowed
           ? const SnackBar(content: Text('Urgent alerts are on.'))

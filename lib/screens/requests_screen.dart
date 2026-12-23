@@ -163,8 +163,9 @@ class _RequestsScreenState extends State<RequestsScreen> {
       body: StreamBuilder<List<_Doc>>(
         stream: _mine,
         builder: (context, mineSnap) {
-          // Cancelled requests are finished business for the requester.
-          final mine = mineSnap.data?.where((d) => d.data['status'] != 'cancelled').toList();
+          // Cancelled requests are finished business for the requester —
+          // unless the server cancelled it, which they need to be told.
+          final mine = mineSnap.data?.where((d) => d.data['status'] != 'cancelled' || requestOutcomeNote(d.data, forRequester: true) != null).toList();
           final activeMine = mine?.where((d) => d.data['status'] == 'open' || d.data['status'] == 'matched').length ?? 0;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -341,13 +342,14 @@ class _RequestsScreenState extends State<RequestsScreen> {
               : (donor == null || donor.isEmpty ? 'Donor found' : '$donor accepted'), true),
       'fulfilled' => ('Completed', false),
       'expired' => ('Expired — no donor in time', false),
+      'cancelled' => ('Cancelled', false),
       _ => (status, false),
     };
     return _card(
       urgency: r['urgency'] as String?,
       bloodGroup: r['blood_group'] as String? ?? '',
       request: r,
-      statusLabel: label,
+      statusLabel: requestOutcomeNote(r, forRequester: true) ?? label,
       muted: !live,
       meta: [_ago(r['created_at']), _units(r['units_needed'])],
       action: live

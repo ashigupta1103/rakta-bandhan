@@ -35,7 +35,7 @@ Free-plan vs Blaze: on the free plan (default build) sign-in is email + password
 ## 2. Registration / verification
 
 - [ ] **Email check screen (free plan)** — *Expected:* labelled as a simulation; code `123456` continues; wrong code rejected; skippable as designed. *Actual:* · *Status:* Not tested · *Notes:*
-- [ ] **Phone check screen** — *Expected:* labelled simulation; `246810` passes; nothing claims the phone was truly verified. *Actual:* · *Status:* Not tested · *Notes:*
+- [ ] **Phone number at registration** — *Expected:* collected and kept private; no code screen; nowhere in the app is it called verified (real checking arrives in v1.1). *Actual:* · *Status:* Not tested · *Notes:*
 - [ ] **Required fields missing (name, blood group, area)** — *Expected:* cannot finish; missing field is indicated. *Actual:* · *Status:* Not tested · *Notes:*
 - [ ] **Location permission denied during registration** — *Expected:* user can search/pick an area; no coordinates fabricated (`preciseLocation()` nullable). *Actual:* · *Status:* Not tested · *Notes:*
 - [ ] **Invalid phone number format** — *Expected:* rejected with a clear message. *Actual:* · *Status:* Not tested · *Notes:*

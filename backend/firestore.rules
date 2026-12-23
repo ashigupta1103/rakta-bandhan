@@ -6,8 +6,9 @@ rules_version = '2';
 // match locking, contact reveal, admin-only verification/ban, two-sided
 // donation completion, the 90-day cooldown) is enforced here, against the
 // client-side transactions in lib/services/backend.dart. Cloud Functions
-// (functions/) only send push notifications and expire old requests —
-// they use the Admin SDK, which bypasses these rules.
+// (functions/) send push notifications and do server-timed upkeep (expiry,
+// the request limit, settling quiet matches) — they use the Admin SDK,
+// which bypasses these rules.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -62,7 +63,11 @@ service cloud.firestore {
       let after = request.resource.data.get('reactivation_scheduled_at', null);
       return (before == null || before <= request.time || (after != null && after >= before))
         && (request.resource.data.get('is_available', false) != true
-            || after == null || after <= request.time);
+            || after == null || after <= request.time)
+        // A newly set rest period is the full 90 days (Backend._writeDonorCompletion),
+        // with a day of slack for the phone's clock. The functions then set it
+        // from the server's donation time.
+        && (after == before || after == null || after >= request.time + duration.value(89, 'd'));
     }
 
     // True account disable needs the Admin SDK (Blaze-only) — this is the
@@ -280,6 +285,42 @@ service cloud.firestore {
           || request.resource.data.last_message.sender_uid == request.auth.uid;
       }
 
+      // Exactly the fields Backend.createRequest writes, each in range. India
+      // only (lat 6–38, lng 68–98). expires_at and purge_at come from the
+      // phone's clock, so they are only bounded here; onRequestCreated resets
+      // expires_at from created_at.
+      function validNewRequest() {
+        let d = request.resource.data;
+        let username = d.get('requester_username', null);
+        return d.keys().hasOnly(['requester_uid', 'requester_name', 'requester_username', 'blood_group',
+            'units_needed', 'urgency', 'location_label', 'geohash', 'lat', 'lng', 'status',
+            'created_at', 'expires_at', 'purge_at'])
+          && d.requester_name is string && d.requester_name.size() <= 100
+          && (username == null || (username is string && username.size() <= 20))
+          && d.blood_group in ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']
+          && d.units_needed is int && d.units_needed >= 1 && d.units_needed <= 10
+          && d.urgency in ['normal', 'urgent', 'critical']
+          && d.location_label is string && d.location_label.size() <= 200
+          && d.geohash is string && d.geohash.size() <= 12
+          && d.lat is number && d.lat >= 6 && d.lat <= 38
+          && d.lng is number && d.lng >= 68 && d.lng <= 98
+          && d.created_at == request.time
+          && d.expires_at is timestamp && d.expires_at <= request.time + duration.value(30, 'h')
+          && d.purge_at is timestamp
+          && d.purge_at > request.time + duration.value(30, 'd')
+          && d.purge_at < request.time + duration.value(400, 'd');
+      }
+
+      // An open request's time is up: past its (phone-written) expires_at,
+      // and 6 hours past the server-stamped creation or latest release, so a
+      // skewed clock can't close a live request early.
+      function lazyExpiryDue() {
+        let released = resource.data.get('released_at', null);
+        let since = released != null ? released : resource.data.created_at;
+        return request.time > resource.data.expires_at
+          && request.time > since + duration.value(6, 'h');
+      }
+
       function coreUnchanged() {
         return request.resource.data.requester_uid == resource.data.requester_uid
           && request.resource.data.blood_group == resource.data.blood_group
@@ -293,13 +334,13 @@ service cloud.firestore {
          || resource.data.matched_donor_id == request.auth.uid
          || isAdmin());
 
+      // validNewRequest's key list also keeps phone numbers off new requests.
       allow create: if isVerifiedUser()
         && !isBanned()
         && phoneAllowed()
-        && !('requester_phone' in request.resource.data)
-        && !('matched_donor_phone' in request.resource.data)
         && request.resource.data.requester_uid == request.auth.uid
-        && request.resource.data.status == 'open';
+        && request.resource.data.status == 'open'
+        && validNewRequest();
 
       allow update: if isAdmin() || (isSignedIn()
         && (request.resource.data.get('requester_phone', null) == null
@@ -348,15 +389,18 @@ service cloud.firestore {
           // past due, so it can't be used to kill a live request early
           (resource.data.status == 'open'
             && request.resource.data.status == 'expired'
-            && request.time > resource.data.expires_at)
+            && onlyChanges(['status', 'expired_at'])
+            && lazyExpiryDue())
           ||
           // the matched donor backs out — request reopens for others with
-          // a fresh (bounded) expiry window. See Backend.releaseMatch.
+          // a fresh (bounded) expiry window from the phone's clock, which
+          // onRequestUpdated resets from released_at. See Backend.releaseMatch.
           (resource.data.status == 'matched'
             && resource.data.matched_donor_id == request.auth.uid
             && request.resource.data.status == 'open'
             && request.resource.data.matched_donor_id == null
-            && request.resource.data.expires_at <= request.time + duration.value(7, 'h'))
+            && request.resource.data.released_at == request.time
+            && request.resource.data.expires_at <= request.time + duration.value(30, 'h'))
           ||
           // either participant closes (blocks) the conversation, once
           ((resource.data.requester_uid == request.auth.uid
@@ -550,8 +594,10 @@ service cloud.firestore {
     // external link. Authors may delete their own post.
     match /community_stories/{id} {
       allow read: if isSignedIn();
+      // Posts carry the author's username, never their real name.
       allow create: if isVerifiedUser() && !isBanned()
         && request.resource.data.author_uid == request.auth.uid
+        && !('author_name' in request.resource.data)
         && request.resource.data.body is string
         && request.resource.data.body.size() <= 2000
         && (request.resource.data.get('image_path', null) == null
@@ -636,9 +682,11 @@ service cloud.firestore {
 
     // config/features — switches the owner flips from the Firebase console
     // (server_jobs: functions are deployed). Any signed-in user may read it,
-    // only an admin may write it.
+    // only an admin may write it. config/app ({min_build, store_url}) is read
+    // at splash, before sign-in, to force an update, so anyone may get it.
     match /config/{id} {
       allow read: if isSignedIn();
+      allow get: if id == 'app';
       allow write: if isAdmin();
     }
 

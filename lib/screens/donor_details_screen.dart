@@ -1,11 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/backend.dart';
 import 'location_picker_screen.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import '../theme/app_theme.dart';
 import '../widgets/blood_group_droplet.dart';
+import '../widgets/confirm_sheet.dart';
 import '../widgets/identity_disc.dart';
 import '../widgets/rb_ui.dart';
 import '../widgets/loading_button.dart';
@@ -53,8 +55,17 @@ class DonorDetailsScreen extends StatefulWidget {
 
 class _DonorDetailsScreenState extends State<DonorDetailsScreen> {
   bool _isSending = false;
+  String? _requestId;
 
   Future<void> _sendRequest() async {
+    final confirmed = await ConfirmSheet.show(
+      context,
+      title: 'Ask nearby donors for ${widget.bloodGroup}?',
+      message: 'This goes to all compatible donors nearby, not only this donor. No phone number is shared.',
+      confirmLabel: 'Send request',
+      cancelLabel: 'Not now',
+    );
+    if (!confirmed || !mounted) return;
     setState(() => _isSending = true);
     try {
       // The request's location is where donors will travel — real GPS or
@@ -84,15 +95,19 @@ class _DonorDetailsScreenState extends State<DonorDetailsScreen> {
         lat: lat,
         lng: lng,
         locationLabel: label,
+        requestId: _requestId ??= Backend.instance.newRequestId(),
       );
+      _requestId = null;
       if (!mounted) return;
+      HapticFeedback.mediumImpact();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Blood request sent — visible to nearby ${widget.bloodGroup} donors.')),
       );
     } catch (e) {
       if (!mounted) return;
+      HapticFeedback.heavyImpact();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not send request. Please try again.')),
+        SnackBar(content: Text(e is InvalidRequestException ? e.message : Backend.actionError(e, 'Could not send request. Please try again.'))),
       );
     } finally {
       if (mounted) setState(() => _isSending = false);
@@ -136,9 +151,9 @@ class _DonorDetailsScreenState extends State<DonorDetailsScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (widget.isAvailable) ...[
-              LoadingButton(label: 'Request ${widget.bloodGroup} blood from $firstName', isLoading: _isSending, onPressed: _sendRequest),
+              LoadingButton(label: 'Ask nearby donors for ${widget.bloodGroup}', isLoading: _isSending, onPressed: _sendRequest),
               const SizedBox(height: 8),
-              const Text('Nearby compatible donors are alerted in the app. No phone number is shared.',
+              const Text('This goes to all compatible donors nearby, not only this donor.',
                   textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: AppColors.ink2, height: 1.35)),
             ] else
               Container(
@@ -182,7 +197,7 @@ class _DonorDetailsScreenState extends State<DonorDetailsScreen> {
                       runSpacing: 6,
                       children: [
                         RbChip(
-                          widget.isVerified ? 'Verified donor' : 'Not yet verified',
+                          widget.isVerified ? 'ID checked' : 'Not yet verified',
                           icon: widget.isVerified ? RbGlyph.verified : RbGlyph.shield,
                           tone: widget.isVerified ? RbTone.success : RbTone.neutral,
                         ),

@@ -142,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         isAvailable ? 'Available to donate' : 'Not available',
                         style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: isAvailable ? AppColors.warmGreenText : AppColors.textSecondary),
                       ),
-                      Text(isVerified ? ' · verified' : ' · verification pending', style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                      Text(isVerified ? ' · ID checked' : ' · verification pending', style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
                     ],
                   ),
                   Container(height: 1, color: AppColors.dividerWarm, margin: const EdgeInsets.only(top: 20)),

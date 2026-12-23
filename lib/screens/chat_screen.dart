@@ -270,6 +270,24 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  /// Phone numbers stay private unless the person chooses to share theirs.
+  Future<void> _shareNumber(_Peer peer) async {
+    final confirmed = await ConfirmSheet.show(
+      context,
+      title: 'Share your number with ${peer.firstName}?',
+      message: '${peer.firstName} will see your phone number in this chat. Only share it if you need to call outside the app.',
+      confirmLabel: 'Share my number',
+      cancelLabel: 'Not now',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await ChatService.instance.shareMyNumber(widget.requestId, amRequester: _amRequester);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Couldn’t share your number. Please try again.')));
+    }
+  }
+
   Future<void> _block(_Peer peer) async {
     final confirmed = await ConfirmSheet.show(
       context,
@@ -404,11 +422,13 @@ class _ChatScreenState extends State<ChatScreen> {
             color: Colors.white,
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: AppColors.warmBorder)),
             onSelected: (v) => switch (v) {
+              'number' => _shareNumber(peer),
               'report' => _report(peer),
               'block' => _block(peer),
               _ => null,
             },
             itemBuilder: (_) => [
+              if (open) _menuItem('number', RbGlyph.phone, 'Share my number with ${peer.firstName}'),
               _menuItem('report', RbGlyph.flag, 'Report'),
               if (open) _menuItem('block', RbGlyph.closeCircle, 'Block and close chat', danger: true),
             ],

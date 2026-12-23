@@ -9,3 +9,10 @@
 - Future PR base: `master`. Owner performs all deployments. Agent does not push or deploy.
 - Exception, 2026-10-02: the owner told the agent to complete the Cloudflare setup itself, so the agent deployed the Worker and set its TURN secrets. This covers only that Cloudflare work. Firebase deployments, pushes and pull requests remain owner-run unless the owner says otherwise.
 - Owner performs real-device and external-service testing. Local analysis, compile checks and small regression tests remain development checks.
+
+# Owner decisions, 2026-10-28
+
+- Targets: 1–2 lakh signups (5,000–10,000 a month), about 5,000 monthly users, Rs 3,000–4,000 a month; Android on Play within a week, iOS the week after. Project of Rotary Club of Madras Cosmos.
+- The store build signs in with the emailed 6-digit code (`EMAIL_CODE_LIVE=true`), sent through Resend over the `SMTP_URL` secret; the domain is bought on GoDaddy. The simulated phone-code screen is removed; phone verification follows in v1.1 (Truecaller, then WhatsApp OTP).
+- Urgent requests ring opted-in donors (~6 s, two cycles); everything else is a normal push, silent at night for normal requests.
+- The owner asked the agent to answer the readiness checklist itself; every answer is in [LAUNCH_DECISIONS.md](LAUNCH_DECISIONS.md), with the club-only questions at its end. Chennai Capital Trust was removed from the legal text pending the owner's confirmation (C3).

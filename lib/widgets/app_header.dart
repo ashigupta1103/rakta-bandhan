@@ -6,6 +6,7 @@ import '../screens/corporate_partnerships_screen.dart';
 import '../screens/help_support_screen.dart';
 import '../screens/legal_reader_screen.dart';
 import '../screens/testimonials_screen.dart';
+import '../services/notifications_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_text_styles.dart';
 import 'rb_icon.dart';
@@ -17,8 +18,10 @@ import 'rb_icon.dart';
 /// affordance — this widget is for tab roots only.
 class AppHeader extends StatelessWidget implements PreferredSizeWidget {
   final String title;
+
+  /// Opens Notifications. When set, the bell lights its dot while the feed
+  /// has something newer than the last visit (see [NotificationsSeen]).
   final VoidCallback? onNotificationTap;
-  final bool hasUnreadNotifications;
   final VoidCallback? onMoreTap;
   /// Replaces the notifications button (the Messages inbox on Requests), so
   /// a header never carries more than two actions.
@@ -30,7 +33,6 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
     super.key,
     required this.title,
     this.onNotificationTap,
-    this.hasUnreadNotifications = false,
     this.onMoreTap,
     this.primaryAction,
     this.showDivider = true,
@@ -59,11 +61,9 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                 Text(title, style: AppTextStyles.display(fontSize: 22, color: AppColors.ink)),
                 const Spacer(),
                 primaryAction ??
-                    _HeaderIconButton(
-                      icon: RbGlyph.bell,
-                      showDot: hasUnreadNotifications,
-                      onTap: onNotificationTap ?? () {},
-                    ),
+                    (onNotificationTap == null
+                        ? _HeaderIconButton(icon: RbGlyph.bell, onTap: () {})
+                        : _NotificationBell(onTap: onNotificationTap!)),
                 _HeaderIconButton(
                   icon: RbGlyph.more,
                   onTap: onMoreTap ?? () => showMoreSheet(context),
@@ -73,6 +73,41 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
           ),
           Container(height: 1, color: showDivider ? AppColors.warmBorder : Colors.transparent),
         ],
+      ),
+    );
+  }
+}
+
+/// The bell with its unread dot: the derived feed's newest event against
+/// the last time this phone opened Notifications.
+class _NotificationBell extends StatefulWidget {
+  final VoidCallback onTap;
+  const _NotificationBell({required this.onTap});
+
+  @override
+  State<_NotificationBell> createState() => _NotificationBellState();
+}
+
+class _NotificationBellState extends State<_NotificationBell> {
+  late final Stream<DateTime?> _latest = FirestoreNotificationsService().watchNotifications().map((f) => f.latestAt);
+
+  @override
+  void initState() {
+    super.initState();
+    NotificationsSeen.load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<DateTime?>(
+      stream: _latest,
+      builder: (context, snap) => ValueListenableBuilder<DateTime?>(
+        valueListenable: NotificationsSeen.seenAt,
+        builder: (context, seen, _) => _HeaderIconButton(
+          icon: RbGlyph.bell,
+          showDot: NotificationsSeen.hasUnseen(snap.data, seen),
+          onTap: widget.onTap,
+        ),
       ),
     );
   }

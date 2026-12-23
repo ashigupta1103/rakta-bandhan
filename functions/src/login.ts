@@ -6,11 +6,11 @@
 //
 // Codes are stored only as hashes in `login_codes/{key}` (no client access —
 // the rules' catch-all denies it), expire after 10 minutes, allow 5 guesses,
-// and are rate-limited per address (30 s gap, 8 a day) and per IP (20 an
-// hour). Email goes out over SMTP — any provider (Brevo, Amazon SES, Zoho
+// and are rate-limited per address (30 s gap, 8 a day) and per IP (100 an
+// hour). Email goes out over SMTP — Amazon SES (Mumbai) in production, or any provider (Brevo, Resend, Zoho
 // ZeptoMail…) — configured with one secret:
 //   firebase functions:secrets:set SMTP_URL
-//   e.g. smtps://USER:PASSWORD@smtp-relay.brevo.com:465
+//   e.g. smtps://<SES SMTP user>:<url-encoded password>@email-smtp.ap-south-1.amazonaws.com:465
 // The SMS channel is wired through the same functions; it only needs a
 // provider in `sendSms` (DLT-registered sender, see cost-estimate.md).
 

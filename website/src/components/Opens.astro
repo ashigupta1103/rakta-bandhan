@@ -1,0 +1,52 @@
+---
+import { Image } from 'astro:assets';
+import mark from '../assets/mark.png';
+import { APP_IS_LIVE, appLink } from '../lib/site';
+---
+
+<section class="section" id="opens">
+  <div class="wrap grid">
+    <Image src={mark} alt="" height={260} densities={[1, 1.5]} />
+    <div>
+      <h2>{APP_IS_LIVE ? 'Find your Bloodmate here' : 'We will write once, when it opens'}</h2>
+      <p class="lead">
+        {
+          APP_IS_LIVE
+            ? 'Rakta Bandhan is on Google Play. It is free for everyone. iPhone comes later.'
+            : 'Rakta Bandhan is not on Google Play yet. Android comes first, starting in Chennai. iPhone comes later.'
+        }
+      </p>
+      <a class="btn" href={appLink.href}>{appLink.label}</a>
+      {!APP_IS_LIVE && <p class="small">This opens your email with the message ready. Press send and you are on the list.</p>}
+    </div>
+  </div>
+</section>
+
+<style>
+  .section {
+    padding-top: 0;
+  }
+
+  .grid {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 32px 80px;
+  }
+
+  img {
+    width: auto;
+    height: clamp(150px, 20vw, 240px);
+  }
+
+  .lead {
+    max-width: 34ch;
+    margin-block: 14px 26px;
+  }
+
+  .small {
+    margin-top: 14px;
+    max-width: 40ch;
+  }
+</style>

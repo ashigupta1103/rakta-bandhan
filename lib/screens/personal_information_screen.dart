@@ -215,7 +215,7 @@ class _PersonalInformationScreenState extends State<PersonalInformationScreen> {
                           _row(
                             isVerified ? RbGlyph.verified : RbGlyph.clock,
                             'Status',
-                            isVerified ? 'Verified' : 'Pending review',
+                            isVerified ? 'ID checked' : 'Pending review',
                             valueColor: isVerified ? AppColors.warmGreenText : AppColors.warmAmberText,
                             iconBg: isVerified ? AppColors.warmGreenBg : AppColors.warmAmberBg,
                             iconColor: isVerified ? AppColors.warmGreenText : AppColors.warmAmberText,

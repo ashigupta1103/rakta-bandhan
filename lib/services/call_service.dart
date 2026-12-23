@@ -51,6 +51,15 @@ List<Map<String, dynamic>> mergeIceServers(Object? remote) {
 /// How long an unanswered call rings before it's logged as missed.
 const callRingTimeout = Duration(seconds: 45);
 
+/// Firestore TTL removes call handshakes (doc and ICE candidates) a week on.
+Timestamp _callPurgeAt() => Timestamp.fromDate(DateTime.now().add(const Duration(days: 7)));
+
+/// A "ringing" doc older than this is a caller that vanished, not a call.
+bool _stillRinging(Map<String, dynamic> call) {
+  final created = (call['created_at'] as Timestamp?)?.toDate();
+  return created == null || DateTime.now().difference(created) < callRingTimeout + const Duration(seconds: 10);
+}
+
 enum CallPhase { connecting, ringing, active, ended }
 
 /// Thrown by [CallService.startCall]/[CallService.answer] when the
@@ -210,7 +219,7 @@ class ActiveCall extends ChangeNotifier {
     };
     pc.onIceCandidate = (candidate) {
       if (candidate.candidate == null) return;
-      _ref.collection(localCandidates).add(candidate.toMap()).catchError((_) => _ref);
+      _ref.collection(localCandidates).add({...candidate.toMap(), 'purge_at': _callPurgeAt()}).catchError((_) => _ref);
     };
     // Some platforms (notably web/Safari) only report ICE state reliably.
     pc.onIceConnectionState = (state) {
@@ -337,10 +346,7 @@ class CallService {
       .where('status', isEqualTo: 'ringing')
       .snapshots()
       .map((snap) => snap.docs
-          .where((d) {
-            final created = (d.data()['created_at'] as Timestamp?)?.toDate();
-            return created == null || DateTime.now().difference(created) < callRingTimeout + const Duration(seconds: 10);
-          })
+          .where((d) => _stillRinging(d.data()))
           .map((d) => IncomingCall(
                 requestId: d.reference.parent.parent!.id,
                 callId: d.id,
@@ -356,7 +362,23 @@ class CallService {
     required String myName,
   }) async {
     if (_active != null) return _active!;
-    final ref = _db.collection('requests').doc(requestId).collection('calls').doc();
+    final calls = _db.collection('requests').doc(requestId).collection('calls');
+    // Both people tapped call at once: answer theirs instead of ringing back.
+    final glare = await calls
+        .where('callee_uid', isEqualTo: _uid)
+        .where('status', isEqualTo: 'ringing')
+        .get()
+        .then((s) => s.docs, onError: (Object _) => <QueryDocumentSnapshot<Map<String, dynamic>>>[]);
+    for (final doc in glare) {
+      if (!_stillRinging(doc.data())) continue;
+      return answer(IncomingCall(
+        requestId: requestId,
+        callId: doc.id,
+        callerUid: doc.data()['caller_uid'] as String? ?? peerUid,
+        callerName: doc.data()['caller_name'] as String? ?? peerName,
+      ));
+    }
+    final ref = calls.doc();
     final call = ActiveCall._(requestId: requestId, callId: ref.id, peerUid: peerUid, peerName: peerName, isCaller: true);
     _active = call;
     try {
@@ -370,6 +392,7 @@ class CallService {
         'status': 'ringing',
         'offer': offer.toMap(),
         'created_at': FieldValue.serverTimestamp(),
+        'purge_at': _callPurgeAt(),
       });
     } catch (e) {
       await call._dispose();

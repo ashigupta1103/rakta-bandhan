@@ -1,0 +1,166 @@
+---
+import { Forward } from '@lucide/astro';
+import { DROP } from '../lib/loom';
+
+const replies = [
+  ['Is this still needed?', 'A request locks when a donor accepts and closes after six hours, so an old one stops travelling.'],
+  ['I am B+. Can I help?', 'Only donors nearby with a compatible group are alerted. Other phones stay quiet.'],
+  ['Whose number is this?', 'Nobody has to post one. You chat and call inside the app.'],
+];
+---
+
+<section class="section sand">
+  <div class="wrap grid">
+    <figure class="message" id="forward">
+      <p class="meta"><Forward size={17} aria-hidden="true" />Forwarded many times</p>
+      <ul class="lines">
+        <li><s>Urgent, please read</s></li>
+        <li class="keep">Need O+ blood, 2 units</li>
+        <li><s>Forward to all groups</s></li>
+        <li><s>Call this number</s></li>
+      </ul>
+      <svg class="survivor" viewBox="0 0 40 48" aria-hidden="true"><path d={DROP} /><text x="20" y="36.5">O+</text></svg>
+      <figcaption class="sr-only">An example of a forwarded blood request. Everything is struck out except the blood group and the units.</figcaption>
+    </figure>
+
+    <div class="words">
+      <h2>You have seen this message</h2>
+      <p class="lead">
+        It reaches hundreds of people who cannot help, and keeps travelling long after the patient has gone home. Then the questions start.
+      </p>
+      <dl>
+        {replies.map(([q, a]) => (
+          <div>
+            <dt>{q}</dt>
+            <dd>{a}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </div>
+</section>
+
+<script>
+  // Strike the lines through as the message comes into view. Without this script they are already struck.
+  const message = document.getElementById('forward')!;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && message.getBoundingClientRect().top > innerHeight) {
+    message.classList.add('unread');
+    new IntersectionObserver(
+      ([entry], self) => {
+        if (!entry.isIntersecting) return;
+        message.classList.remove('unread');
+        self.disconnect();
+      },
+      { threshold: 0.6 },
+    ).observe(message);
+  }
+</script>
+
+<style>
+  .grid {
+    display: grid;
+    gap: 88px 72px;
+  }
+
+  .message {
+    position: relative;
+    align-self: start;
+    max-width: 570px;
+    margin-right: 28px;
+    padding: 24px 24px 76px;
+    border-radius: 28px 28px 0 28px;
+    background: var(--white);
+  }
+
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+  }
+
+  .lines {
+    margin-top: 12px;
+    font-size: clamp(1.375rem, 2.9vw, 2rem);
+    font-weight: 500;
+    line-height: 1.6;
+  }
+
+  .lines s {
+    color: var(--ink-2);
+    text-decoration: none;
+    background: linear-gradient(currentColor, currentColor) 0 54% / 100% 2px no-repeat;
+    transition: background-size 280ms var(--ease);
+  }
+
+  .lines li:nth-child(3) s {
+    transition-delay: 170ms;
+  }
+
+  .lines li:nth-child(4) s {
+    transition-delay: 340ms;
+  }
+
+  .unread .lines s {
+    background-size: 0 2px;
+    transition: none;
+  }
+
+  .keep {
+    font-weight: 600;
+  }
+
+  .survivor {
+    position: absolute;
+    right: -20px;
+    bottom: -52px;
+    height: 168px;
+    fill: var(--red);
+  }
+
+  .survivor text {
+    fill: var(--white);
+    font: 600 13px var(--serif);
+    text-anchor: middle;
+  }
+
+  dl {
+    display: grid;
+    gap: 22px;
+    margin-top: 32px;
+  }
+
+  dt {
+    font-family: var(--serif);
+    font-size: 1.4375rem;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  dd {
+    max-width: 46ch;
+    margin-top: 2px;
+    color: var(--ink-2);
+  }
+
+  .lead {
+    margin-top: 16px;
+  }
+
+  @media (min-width: 900px) {
+    .grid {
+      grid-template-columns: 6fr 5fr;
+      align-items: center;
+    }
+
+    .message {
+      padding: 34px 38px 110px;
+    }
+
+    .survivor {
+      right: -28px;
+      height: 220px;
+    }
+  }
+</style>

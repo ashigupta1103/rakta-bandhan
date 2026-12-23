@@ -1,9 +1,11 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/backend.dart';
 import '../theme/app_colors.dart';
+import '../theme/app_theme.dart';
 import '../theme/app_text_styles.dart';
 import '../widgets/app_header.dart';
 import '../widgets/blood_group_droplet.dart';
@@ -622,20 +624,24 @@ class _PhotoViewer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: AppTheme.systemBarsOnDark,
+      child: Scaffold(
         backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-                      tooltip: 'Close',icon: const RbIcon(RbGlyph.close), onPressed: () => Navigator.pop(context)),
-      ),
-      body: Center(
-        child: InteractiveViewer(
-          minScale: 1,
-          maxScale: 4,
-          child: Hero(tag: url, child: Image.network(url, fit: BoxFit.contain)),
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          foregroundColor: Colors.white,
+          systemOverlayStyle: AppTheme.systemBarsOnDark,
+          elevation: 0,
+          leading: IconButton(
+                        tooltip: 'Close',icon: const RbIcon(RbGlyph.close), onPressed: () => Navigator.pop(context)),
+        ),
+        body: Center(
+          child: InteractiveViewer(
+            minScale: 1,
+            maxScale: 4,
+            child: Hero(tag: url, child: Image.network(url, fit: BoxFit.contain)),
+          ),
         ),
       ),
     );

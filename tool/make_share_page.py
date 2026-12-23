@@ -87,7 +87,7 @@ PAGE = f"""<!doctype html>
   <a class="cta" href="{PLAY}">Get it on Google Play</a>
   <p style="font-size:13px;margin-top:12px">iPhone app coming soon.</p>
   <footer>
-    A service project of Madras Cosmos Charitable Trust and Chennai Capital Trust, managed by Rotary Club of Madras Cosmos and Rotary Club of Chennai Capital, with support from Rotary International District 3233.<br><br>
+    A service project of Madras Cosmos Charitable Trust, managed by Rotary Club of Madras Cosmos, with support from Rotary International District 3233.<br><br>
     <a href="/legal/privacy.html">Privacy policy</a> · <a href="/legal/terms.html">Terms</a> · <a href="/legal/community-guidelines.html">Community guidelines</a> · <a href="/legal/delete-account.html">Delete your account</a>
   </footer>
 </main>

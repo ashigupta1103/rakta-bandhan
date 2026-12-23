@@ -1,5 +1,7 @@
 # Publishing Rakta Bandhan — release checklist
 
+> **Current plan (2026-10-28):** follow [PLAY_STORE_STEP_BY_STEP.md](PLAY_STORE_STEP_BY_STEP.md) for the owner's ordered steps, and [../launch/LAUNCH_DECISIONS.md](../launch/LAUNCH_DECISIONS.md) for every readiness decision. The store build now uses the emailed code (`EMAIL_CODE_LIVE=true`) and has no simulated phone check; where this page says otherwise, the step-by-step wins.
+
 For the team shipping v1.0 to the App Store and Google Play. Related documents:
 - `store-listing.md`: listing copy and every policy-form answer.
 - `cost-estimate.md`: the Blaze budget.
