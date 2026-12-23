@@ -1,0 +1,100 @@
+---
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import Base from '../../layouts/Base.astro';
+
+// The text has one source, lib/legal/ in the app. tool/export_legal_html.py
+// writes these files from it, and this page puts them in the site's layout.
+const FOLDER = resolve('../admin/frontend/public/legal');
+
+export function getStaticPaths() {
+  const about = {
+    privacy: 'What the Rakta Bandhan blood donor app collects, who can see it, how long we keep it, and how to get it back or delete it.',
+    terms: 'The terms for using the Rakta Bandhan blood donor app: who can join, what we do, what we cannot promise, and what is not allowed.',
+    'community-guidelines': 'How to use Rakta Bandhan with respect: no money for blood, no harassment, real requests only, and what happens when someone breaks the rules.',
+    'delete-account': 'How to delete your Rakta Bandhan account and data in the app or by email, and what happens to shared records afterwards.',
+  };
+  return Object.entries(about).map(([doc, description]) => ({ params: { doc }, props: { description } }));
+}
+
+const file = resolve(FOLDER, `${Astro.params.doc}.html`);
+if (!existsSync(file)) throw new Error(`Missing ${file}. Run: python tool/export_legal_html.py`);
+const html = readFileSync(file, 'utf8');
+const pick = (re: RegExp) => {
+  const found = html.match(re)?.[1];
+  if (!found) throw new Error(`${file} does not look like a legal page any more (${re})`);
+  return found;
+};
+const title = pick(/<h1>([^<]+)<\/h1>/);
+const body = pick(/<main>([\s\S]*)<\/main>/)
+  .replace(/<a class="brand"[\s\S]*?<\/a>/, '')
+  .replace(/<footer>[\s\S]*?<\/footer>/, '')
+  .replace(/href="\/legal\/([a-z-]+)\.html/g, 'href="/legal/$1');
+---
+
+<Base title={`${title} | Rakta Bandhan`} description={Astro.props.description}>
+  <div class="page wrap legal prose" set:html={body} />
+</Base>
+
+<style is:global>
+  .legal.prose {
+    max-width: calc(68ch + 2 * var(--gutter));
+    font-size: 1.0625rem;
+  }
+
+  .legal h1 {
+    font-size: clamp(2.375rem, 5.4vw, 3.5rem);
+  }
+
+  .legal .meta {
+    margin-top: 12px;
+    color: var(--ink-2);
+  }
+
+  .legal .draft {
+    padding: 14px 18px;
+    border-radius: var(--radius);
+    background: #fbf0d9;
+    color: #63410b;
+  }
+
+  .legal :is(.short, .contact) {
+    margin-top: 2em;
+    padding: 24px 26px;
+    border-radius: var(--radius-lg);
+    background: var(--sand);
+  }
+
+  .legal :is(.short, .contact) h2 {
+    margin-top: 0;
+  }
+
+  .legal nav {
+    margin-top: 2em;
+  }
+
+  .legal nav a {
+    display: inline-block;
+    padding-block: 3px;
+    text-decoration-color: var(--border);
+  }
+
+  .legal section {
+    margin-top: 2.2em;
+    padding-top: 1.8em;
+    border-top: 1px solid var(--border);
+    scroll-margin-top: 80px;
+  }
+
+  .legal section > * + * {
+    margin-top: 1em;
+  }
+
+  .legal section h2 {
+    margin-top: 0;
+  }
+
+  .legal .num {
+    display: none;
+  }
+</style>

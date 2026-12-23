@@ -1,0 +1,105 @@
+---
+import { existsSync } from 'node:fs';
+import { Font } from 'astro:assets';
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Social preview in public/og/, made by tool/make_website_assets.py. Falls back to the home one. */
+  image?: string;
+  article?: { published: Date; updated?: Date };
+  noindex?: boolean;
+}
+
+const { title, description, image = 'home', article, noindex = false } = Astro.props;
+const canonical = new URL(Astro.url.pathname.replace(/\.html$/, '').replace(/\/index$/, '/').replace(/(.)\/$/, '$1'), Astro.site).href;
+const og = new URL(`/og/${existsSync(`public/og/${image}.png`) ? image : 'home'}.png`, Astro.site).href;
+
+const publisher = {
+  '@type': 'NGO',
+  '@id': `${Astro.site}#org`,
+  name: 'Rakta Bandhan',
+  url: Astro.site!.href,
+  logo: new URL('/icon-512.png', Astro.site).href,
+  description: 'A free app that connects people who need blood with willing, compatible donors nearby. Starting in Chennai, India.',
+  parentOrganization: { '@type': 'Organization', name: 'Madras Cosmos Charitable Trust' },
+  areaServed: 'India',
+};
+const jsonLd = article
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'BlogPosting',
+      headline: title,
+      description,
+      image: og,
+      mainEntityOfPage: canonical,
+      datePublished: article.published.toISOString(),
+      dateModified: (article.updated ?? article.published).toISOString(),
+      author: publisher,
+      publisher,
+      inLanguage: 'en-IN',
+    }
+  : { '@context': 'https://schema.org', ...publisher };
+---
+
+<!doctype html>
+<html lang="en-IN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    {noindex ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+    <meta name="theme-color" content="#FCF8F2" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/icon-192.png" type="image/png" sizes="192x192" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="alternate" type="application/rss+xml" title="Rakta Bandhan blog" href="/rss.xml" />
+    <meta property="og:type" content={article ? 'article' : 'website'} />
+    <meta property="og:site_name" content="Rakta Bandhan" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={og} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <Font cssVariable="--font-newsreader" preload={[{ style: 'normal' }]} />
+    <Font cssVariable="--font-barlow" preload={[{ weight: '400' }]} />
+    {noindex ? null : <script is:inline type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <Header />
+    <main id="main" tabindex="-1">
+      <slot />
+    </main>
+    <Footer />
+  </body>
+</html>
+
+<style>
+  .skip {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 20;
+    padding: 12px 18px;
+    border-radius: var(--radius);
+    background: var(--ink);
+    color: var(--white);
+    transform: translateY(-200%);
+  }
+
+  .skip:focus {
+    transform: none;
+  }
+
+  main:focus {
+    outline: none;
+  }
+</style>

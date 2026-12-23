@@ -37,4 +37,7 @@ step "rules tests (Firebase emulator)"
 step "admin console: types, build, lint"
 (cd admin/frontend && deps && npx tsc --noEmit && npm run build && npm run lint)
 
+step "website: tests, types, build"
+(cd website && deps && npm test && npm run check && npm run build)
+
 printf '\npreflight OK\n'

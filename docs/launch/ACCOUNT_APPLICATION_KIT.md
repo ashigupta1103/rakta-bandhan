@@ -41,12 +41,11 @@ Google cannot create an organisation account without a D-U-N-S, and this app nee
 **Without a D-U-N-S, the only options are worse:** a personal account would likely be refused or suspended for a Medical app (and needs 12 testers × 14 days). Publishing under another organisation's Play account would show *their* name and address as the developer, which contradicts the privacy policy's data fiduciary.
 
 ## 4. The public website raktabandhan.com (needed by Google and Apple)
-The repo now has a second Hosting site for the public domain (`firebase.json` target `web`). It serves the share page at `/` and the legal pages; the admin console stays on the `.web.app` address.
-1. Once: `firebase hosting:sites:create raktabandhan-web --project rakta-bandhan-india`
-2. `firebase deploy --only hosting --project rakta-bandhan-india` (deploys both the admin and the public site).
-3. Firebase console → Hosting → site **raktabandhan-web** → Add custom domain → `raktabandhan.com` (and `www.raktabandhan.com` redirecting to it). Firebase shows the DNS records to add (a TXT for verification, then A records).
-4. Cloudflare → DNS → add exactly those records with the proxy **off** (grey cloud, "DNS only"), so Firebase can issue the HTTPS certificate. It usually takes under an hour, sometimes up to 24 h.
-5. Check `https://raktabandhan.com` (the app's share page), `/legal/privacy.html` and `/legal/delete-account.html`. Use these URLs in the Play forms.
+The site is in `website/` and runs on Cloudflare, where the domain's DNS already is. The admin console stays on the Firebase `.web.app` address.
+1. Once: `cd website && npx wrangler login` with the Rakta Bandhan Cloudflare account.
+2. `npm run deploy` builds the site and publishes it. Do this again after any change.
+3. Check `https://raktabandhan.com`, `/support`, `/legal/privacy.html` and `/legal/delete-account.html`. Use these URLs in the Play and Apple forms.
+4. The day the app is public on Google Play, set `APP_IS_LIVE = true` in `website/src/lib/site.ts` and deploy again.
 
 ## 5. Google Play organisation account (the day the D-U-N-S arrives)
 play.google.com/console → sign in as raktabandhan2026@gmail.com → **Organisation**:

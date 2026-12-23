@@ -1,0 +1,24 @@
+---
+import Base from '../../layouts/Base.astro';
+import PostList from '../../components/PostList.astro';
+import { getPosts } from '../../lib/posts';
+
+const posts = await getPosts();
+---
+
+<Base
+  title="Blood donation in India, explained plainly | Rakta Bandhan blog"
+  description="Who can give blood to whom, who can donate, how often, and what to do when someone needs blood. Written for India, with sources."
+>
+  <div class="page wrap">
+    <h1>Read this before you need it</h1>
+    <p class="lead">Short, plain answers about giving and finding blood in India. Every health fact links to where it came from.</p>
+    <div class="list"><PostList posts={posts} level="h2" /></div>
+  </div>
+</Base>
+
+<style>
+  .list {
+    margin-top: clamp(36px, 5vw, 60px);
+  }
+</style>

@@ -1,0 +1,162 @@
+---
+import { Image } from 'astro:assets';
+import ask from '../assets/screens/new_request.png';
+import alert from '../assets/screens/near_you.png';
+import accept from '../assets/screens/accepted.png';
+import talk from '../assets/screens/chat.png';
+import confirm from '../assets/screens/thank_you.png';
+
+const steps = [
+  { img: ask, title: 'Ask', text: 'Give the blood group, units, how urgent it is and the hospital.', alt: 'A new request in the app: blood group A+, urgent, with the hospital location filled in.' },
+  { img: alert, title: 'Alert', text: 'Available donors nearby with a compatible group get an alert.', alt: 'A donor sees an urgent A+ request close by, with a button to see it and help.' },
+  { img: accept, title: 'Accept', text: 'The first donor to accept is your match. The request locks to them.', alt: 'The app shows that the donor and the family are now connected.' },
+  { img: talk, title: 'Talk', text: 'Chat or call inside the app to agree when and where to meet.', alt: 'A short chat between the donor and the family about meeting at the blood bank.' },
+  { img: confirm, title: 'Confirm', text: 'You both confirm the donation. The donor gets a certificate, then rests.', alt: 'The app thanks the donor for giving blood.' },
+];
+---
+
+<section class="section" id="how">
+  <div class="wrap">
+    <h2>One request, five steps</h2>
+    <p class="lead">From asking for blood to thanking the person who gave it.</p>
+  </div>
+  <div class="line" role="region" aria-label="The five steps, with app screens" tabindex="0">
+    <ol class="steps">
+      {
+        steps.map((s, n) => (
+          <li>
+            <svg class="thread" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 8C24 8 34 32 50 32S76 8 100 8" />
+            </svg>
+            <Image src={s.img} alt={s.alt} widths={[240, 360, 480, 720]} sizes="(min-width: 1200px) 208px, (min-width: 900px) 18vw, 236px" quality={82} />
+            <h3>{n + 1}. {s.title}</h3>
+            <p>{s.text}</p>
+          </li>
+        ))
+      }
+    </ol>
+  </div>
+  <p class="wrap small note">Real screens from the app, with made-up names. Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</p>
+</section>
+
+<style>
+  .lead {
+    margin-top: 14px;
+  }
+
+  /* The five screens hang from one thread. On a phone you swipe along it. */
+  .line {
+    margin-top: 28px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+
+  .line::-webkit-scrollbar {
+    display: none;
+  }
+
+  .steps {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: min(268px, 74vw);
+    width: max-content;
+    padding-inline: calc(var(--gutter) - 14px);
+  }
+
+  li {
+    position: relative;
+    padding: 58px 16px 0;
+    scroll-snap-align: center;
+  }
+
+  .thread {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: none;
+    height: 62px;
+    overflow: visible;
+  }
+
+  .thread path {
+    fill: none;
+    stroke: var(--red);
+    stroke-width: var(--thread);
+    vector-effect: non-scaling-stroke;
+  }
+
+  /* The thread runs off both sides of the screen. */
+  li:first-child::before,
+  li:last-child::after {
+    content: '';
+    position: absolute;
+    top: 11px;
+    width: 50vw;
+    height: var(--thread);
+    background: var(--red);
+  }
+
+  li:first-child::before {
+    right: 100%;
+  }
+
+  li:last-child::after {
+    left: 100%;
+  }
+
+  img {
+    position: relative;
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 26px;
+    background: var(--ground);
+  }
+
+  /* The loop that holds each screen to the thread. */
+  li > img + h3::before {
+    content: '';
+    position: absolute;
+    top: 42px;
+    left: calc(50% - 8px);
+    width: 16px;
+    height: 22px;
+    border: var(--thread) solid var(--red);
+    border-radius: 8px;
+  }
+
+  h3 {
+    margin-top: 20px;
+    font: 600 1.5rem/1.2 var(--serif);
+  }
+
+  li p {
+    margin-top: 6px;
+    color: var(--ink-2);
+    line-height: 1.5;
+  }
+
+  .note {
+    margin-top: 32px;
+  }
+
+  @media (min-width: 900px) {
+    .line {
+      overflow: clip;
+      scroll-snap-type: none;
+    }
+
+    .steps {
+      grid-auto-columns: 1fr;
+      width: 100%;
+      max-width: calc(1168px + 28px);
+      margin-inline: auto;
+      padding-inline: 6px;
+    }
+
+    li {
+      padding-inline: 14px;
+    }
+  }
+</style>

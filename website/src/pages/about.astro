@@ -1,0 +1,109 @@
+---
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import hands from '../assets/hands.png';
+---
+
+<Base
+  title="About Rakta Bandhan, a Rotary club project in Chennai"
+  description="Why a Rotary club in Chennai built a free blood donor app, who runs it, who pays for it, and what the name means."
+>
+  <div class="page wrap">
+    <div class="top">
+      <div>
+        <h1>Two strangers, one bond</h1>
+        <p class="lead">
+          <em>Rakta</em> means blood. <em>Bandhan</em> means bond. When you give blood to someone you have never met, that is the bond we mean.
+        </p>
+      </div>
+      <Image src={hands} alt="Two hands joined by a red thread that forms a heart" width={560} densities={[1, 2]} loading="eager" />
+    </div>
+
+    <div class="rows">
+      <section>
+        <h2>Why we built it</h2>
+        <div>
+          <p>Food and groceries arrive in minutes. A family looking for a blood donor can still spend hours forwarding messages and calling numbers that no longer work.</p>
+          <p>PHF Rtn. Radhika Dhruv, Immediate Past President of Rotary Club of Madras Cosmos, thought reaching a donor should be faster than that. The idea became Rakta Bandhan. She has also paid for most of the app’s development.</p>
+        </div>
+      </section>
+      <section>
+        <h2>What it does</h2>
+        <div>
+          <p>You ask once. Available donors near the hospital with a compatible group are alerted. The first to accept is your match, and you agree the rest by chat or call inside the app.</p>
+          <p>It does not replace the hospital. We do not collect, store, test or sell blood, and we cannot promise that a donor will accept.</p>
+        </div>
+      </section>
+      <section>
+        <h2>Who runs it</h2>
+        <div>
+          <p>Rakta Bandhan is a not-for-profit service project of Madras Cosmos Charitable Trust in Chennai. It is managed by Rotary Club of Madras Cosmos, with support from Rotary International District 3233.</p>
+          <p>It is free for people who need blood and people who give it. There are no paid requests and no paid donors.</p>
+        </div>
+      </section>
+      <section>
+        <h2>Where we are now</h2>
+        <div>
+          <p>The Android app is being prepared for Google Play. We start in Chennai, then open in other cities as clubs and hospitals join. An iPhone app follows later.</p>
+          <div class="actions">
+            <a class="btn" href="/partner">Partner with us</a>
+            <a class="btn quiet" href="/support">Ask us something</a>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</Base>
+
+<style>
+  .top {
+    display: grid;
+    align-items: center;
+    gap: 32px 72px;
+  }
+
+  .top img {
+    width: 100%;
+    max-width: 460px;
+    margin-inline: auto;
+    mix-blend-mode: multiply;
+  }
+
+  .rows {
+    margin-top: clamp(40px, 6vw, 72px);
+  }
+
+  section {
+    display: grid;
+    gap: 14px 72px;
+    padding-block: 36px;
+    border-top: 1px solid var(--border);
+  }
+
+  h2 {
+    font-size: clamp(1.625rem, 2.8vw, 2.125rem);
+  }
+
+  section p {
+    max-width: 60ch;
+  }
+
+  p + p {
+    margin-top: 12px;
+  }
+
+  .actions {
+    margin-top: 24px;
+  }
+
+  @media (min-width: 900px) {
+    .top {
+      grid-template-columns: 7fr 5fr;
+    }
+
+    section {
+      grid-template-columns: 4fr 7fr;
+      padding-block: 44px;
+    }
+  }
+</style>

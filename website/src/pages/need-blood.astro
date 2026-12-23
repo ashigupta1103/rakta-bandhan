@@ -1,0 +1,258 @@
+---
+import { Phone } from '@lucide/astro';
+import Base from '../layouts/Base.astro';
+import { GROUPS, say, show } from '../lib/blood';
+import { APP_IS_LIVE, PLAY_URL } from '../lib/site';
+---
+
+<Base
+  title="Need blood now: what to do first in Chennai | Rakta Bandhan"
+  description="Four calm steps when someone needs blood: ask the hospital's blood bank, check e-RaktKosh, send a clear request, and never pay a donor."
+  image="need-blood"
+>
+  <div class="page">
+    <div class="wrap top">
+      <div>
+        <h1>Need blood now</h1>
+        <p class="lead">Take these in order. Start with the hospital, because its doctors decide what the patient needs.</p>
+      </div>
+      <div class="calls">
+        <p>Someone is in danger? Call first.</p>
+        <div class="actions">
+          <a class="btn" href="tel:108"><Phone size={19} aria-hidden="true" />Ambulance 108</a>
+          <a class="btn quiet" href="tel:112"><Phone size={19} aria-hidden="true" />Emergency 112</a>
+        </div>
+        <p class="small">They send help, not blood. Messages saying that 104 delivers blood are false.</p>
+      </div>
+    </div>
+
+    <ol class="wrap steps">
+      <li>
+        <h2>Ask the hospital’s blood bank</h2>
+        <div>
+          <p>Ask these five things and write the answers down. Everyone you call after this will want them.</p>
+          <ul>
+            <li>Which blood group does the patient need?</li>
+            <li>Whole blood, red cells, platelets or plasma?</li>
+            <li>How many units, and by what time?</li>
+            <li>Do you have it here, or can you get it from another blood centre?</li>
+            <li>If you need donors, where should they come and until when?</li>
+          </ul>
+        </div>
+      </li>
+      <li>
+        <h2>Check other blood centres</h2>
+        <div>
+          <p>
+            <a href="https://eraktkosh.mohfw.gov.in/eraktkoshPortal/#/publicPages/bloodAvailabilitySearch" rel="noopener">e-RaktKosh</a>, the government’s website, shows blood stock by state, district and group. Choose Tamil Nadu, then Chennai.
+          </p>
+          <p>Not every blood centre is listed and the stock shown can be wrong, so call before you travel. Ask what papers they need from the hospital.</p>
+        </div>
+      </li>
+      <li id="write">
+        <h2>Send a request people can act on</h2>
+        <div class="write">
+          <p>Fill this in and send it to people you know. It stays on your device, and nothing is sent to us.</p>
+          <form id="writer" autocomplete="off">
+            <label class="field">
+              Blood group
+              <select name="group">{GROUPS.map((g) => <option value={g} label={`${show(g)} (${say(g)})`} selected={g === 'O+'} />)}</select>
+            </label>
+            <label class="field">
+              Units
+              <input name="units" type="number" inputmode="numeric" min="1" max="20" value="1" />
+            </label>
+            <label class="field wide">
+              What is needed
+              <select name="part">
+                <option value="unsure">I am not sure yet</option>
+                <option value="red">Whole blood or red cells</option>
+                <option value="platelets">Platelets</option>
+                <option value="plasma">Plasma</option>
+              </select>
+            </label>
+            <label class="field wide">
+              Hospital and area
+              <input name="place" type="text" maxlength="120" />
+            </label>
+            <label class="field wide">
+              Needed by
+              <input name="until" type="datetime-local" />
+              <small>The message asks people to stop sharing it after this.</small>
+            </label>
+            <label class="field wide">
+              Who should donors call?
+              <input name="contact" type="text" maxlength="80" />
+              <small>One name and number. Anyone who gets the message will see it, so leave out the illness and the patient’s full name.</small>
+            </label>
+          </form>
+          <div class="result">
+            <h3 id="message-title">Your message</h3>
+            <p class="bubble" id="message" aria-labelledby="message-title">O+ blood needed, 1 unit
+Where: hospital and area
+Needed by: day and time
+Contact: one name and number
+
+Please stop sharing this after that time.
+Blood is never bought or sold.</p>
+            <div class="actions">
+              <a class="btn" id="whatsapp" href="https://wa.me/" rel="noopener">Send on WhatsApp</a>
+              <button class="btn quiet" id="copy" type="button">Copy the message</button>
+            </div>
+            <p class="small" id="copied" role="status"></p>
+          </div>
+        </div>
+      </li>
+      <li>
+        <h2>Never pay a donor</h2>
+        <div>
+          <p>Blood is not for sale in India. A blood centre may charge what it costs to process it, and gives you a bill. A donor should not charge you anything.</p>
+          <p>If someone offers blood and asks for money first, stop. Do not send an advance. Tell the hospital, and call 112 if you feel threatened.</p>
+        </div>
+      </li>
+    </ol>
+
+    <div class="wrap">
+      <p class="app">
+        {
+          APP_IS_LIVE ? (
+            <>
+              Rakta Bandhan alerts compatible donors near the hospital for you. <a href={PLAY_URL}>Get it on Google Play</a>.
+            </>
+          ) : (
+            <>
+              The Rakta Bandhan app is not out yet, so it cannot find you a donor today. We are not a blood bank and we do not hold blood. <a href="/#opens">Hear when it opens</a>.
+            </>
+          )
+        }
+      </p>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import '../scripts/writer';
+</script>
+
+<style>
+  .top {
+    display: grid;
+    gap: 32px 72px;
+  }
+
+  .calls {
+    align-self: end;
+  }
+
+  .calls p {
+    margin-bottom: 12px;
+    font-weight: 600;
+  }
+
+  .calls .small {
+    margin: 12px 0 0;
+    font-weight: 400;
+  }
+
+  .steps {
+    margin-top: clamp(40px, 6vw, 72px);
+    list-style: none;
+    counter-reset: step;
+  }
+
+  .steps > li {
+    display: grid;
+    gap: 16px 72px;
+    padding-block: 36px;
+    border-top: 1px solid var(--border);
+    counter-increment: step;
+  }
+
+  .steps h2 {
+    font-size: clamp(1.625rem, 2.8vw, 2.125rem);
+    line-height: 1.15;
+  }
+
+  .steps h2::before {
+    content: counter(step) '. ';
+    color: var(--red);
+  }
+
+  .steps p {
+    max-width: 60ch;
+  }
+
+  .steps p + p,
+  .steps p + ul {
+    margin-top: 12px;
+  }
+
+  .steps ul {
+    margin-top: 12px;
+    padding-left: 1.2em;
+    list-style: disc;
+  }
+
+  .steps ul li + li {
+    margin-top: 6px;
+  }
+
+  .steps ul li::marker {
+    color: var(--red);
+  }
+
+  form {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 18px 14px;
+    margin-top: 22px;
+  }
+
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  .result {
+    margin-top: 32px;
+  }
+
+  .bubble {
+    margin-block: 10px 18px;
+    padding: 20px 24px;
+    border-radius: 24px 24px 0 24px;
+    background: var(--white);
+    font-size: 1.125rem;
+    line-height: 1.55;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+
+  .result .small {
+    min-height: 1.6em;
+    margin-top: 10px;
+  }
+
+  .app {
+    max-width: 60ch;
+    padding-top: 36px;
+    border-top: 1px solid var(--border);
+    color: var(--ink-2);
+  }
+
+  @media (max-width: 479px) {
+    .actions .btn {
+      flex: 1 1 auto;
+    }
+  }
+
+  @media (min-width: 900px) {
+    .top {
+      grid-template-columns: 6fr 5fr;
+    }
+
+    .steps > li {
+      grid-template-columns: 4fr 7fr;
+      padding-block: 48px;
+    }
+  }
+</style>

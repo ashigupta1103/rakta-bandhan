@@ -1,0 +1,74 @@
+---
+const people = [
+  ['The idea', 'PHF Rtn. Radhika Dhruv'],
+  ['A service project of', 'Madras Cosmos Charitable Trust'],
+  ['Managed by', 'Rotary Club of Madras Cosmos'],
+  ['With support from', 'Rotary International District 3233'],
+];
+---
+
+<section class="section sand">
+  <div class="wrap">
+    <h2 class="sr-only">Who is behind Rakta Bandhan</h2>
+    <blockquote>When food and groceries can be delivered in minutes, finding a blood donor should not take hours.</blockquote>
+    <div class="grid">
+      <dl>
+        {people.map(([label, name]) => (
+          <div>
+            <dt>{label}</dt>
+            <dd>{name}</dd>
+          </div>
+        ))}
+      </dl>
+      <div class="back">
+        <p>Free for everyone who asks and everyone who gives. The trust and its supporters pay the costs. Blood is never bought or sold here.</p>
+        <p>Do you run a hospital, a club or a company? Help us bring it to your city.</p>
+        <a class="btn quiet" href="/partner">Partner with us</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  blockquote {
+    max-width: 19em;
+    font: 500 clamp(1.875rem, 4.6vw, 3.5rem) / 1.14 var(--serif);
+    letter-spacing: -0.018em;
+    text-wrap: balance;
+  }
+
+  .grid {
+    display: grid;
+    gap: 40px 72px;
+    margin-top: clamp(40px, 6vw, 72px);
+  }
+
+  dl > div {
+    padding-block: 14px;
+    border-top: 1px solid var(--border);
+  }
+
+  dt {
+    color: var(--ink-2);
+    font-size: 0.9375rem;
+  }
+
+  dd {
+    font: 600 1.3125rem/1.3 var(--serif);
+  }
+
+  .back p {
+    max-width: 44ch;
+    margin-bottom: 16px;
+  }
+
+  .btn {
+    margin-top: 8px;
+  }
+
+  @media (min-width: 900px) {
+    .grid {
+      grid-template-columns: 6fr 5fr;
+    }
+  }
+</style>

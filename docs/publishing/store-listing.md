@@ -53,11 +53,11 @@ Deploy Hosting first; see the README. The pages come from the in-app text.
 | Field | URL |
 |---|---|
 | Privacy policy (both stores) | `https://raktabandhan.com/legal/privacy.html` (fallback `https://rakta-bandhan-india.web.app/legal/privacy.html`) |
-| Terms (optional field / EULA link) | `https://rakta-bandhan-india.web.app/legal/terms.html` |
-| Community guidelines | `https://rakta-bandhan-india.web.app/legal/community-guidelines.html` |
+| Terms (optional field / EULA link) | `https://raktabandhan.com/legal/terms.html` |
+| Community guidelines | `https://raktabandhan.com/legal/community-guidelines.html` |
 | Play "Delete account URL" | `https://raktabandhan.com/legal/delete-account.html` |
-| Website / marketing URL (share card) | `https://raktabandhan.com` (the public Hosting site `raktabandhan-web`; `/` redirects to the share page) |
-| Support URL (App Store, required) | the share page above, until a support page exists |
+| Website / marketing URL (share card) | `https://raktabandhan.com` (`website/`, on Cloudflare) |
+| Support URL (App Store, required) | `https://raktabandhan.com/support` |
 | Developer / support email (both stores) | `raktabandhan2026@gmail.com` → `support@raktabandhan.com` once Email Routing works |
 
 ## Google Play — Data safety

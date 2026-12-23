@@ -1,0 +1,352 @@
+/* Tokens copied from the app: lib/theme/app_colors.dart */
+:root {
+  --ground: #fcf8f2;
+  --sand: #f5ede1;
+  --border: #eadfcf;
+  --ink: #241413;
+  --ink-2: #6b534e;
+  --red: #b81e14;
+  --red-dark: #8e170f;
+  --red-tint: #fcebe6;
+  --gold: #e0a030;
+  --white: #fff;
+  --success: #3f6b34;
+  --success-tint: #e8f0df;
+  --ember: linear-gradient(168deg, #8e170f, #4a0d08 52%, #1e0705);
+  --on-ember: #fff9f5;
+  --on-ember-2: #e9bfc4;
+
+  --serif: var(--font-newsreader);
+  --sans: var(--font-barlow);
+
+  --radius: 12px;
+  --radius-lg: 20px;
+  --thread: 3px;
+  --gutter: 20px;
+  --section: clamp(72px, 10vw, 128px);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-padding-top: 88px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font: 400 1.0625rem/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure,
+blockquote {
+  margin: 0;
+}
+
+/* :where keeps this weaker than any class, so .wrap keeps its gutter. */
+:where(ul[class], ol[class]) {
+  padding: 0;
+  list-style: none;
+}
+
+h1,
+h2 {
+  font-family: var(--serif);
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.5rem, 6.2vw, 5rem);
+  line-height: 1.03;
+}
+
+h2 {
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  line-height: 1.08;
+}
+
+h3 {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* The serif stands in for italics: there is no italic file to download. */
+em {
+  font-family: var(--serif);
+  font-style: normal;
+  font-weight: 500;
+}
+
+a {
+  color: inherit;
+  text-decoration-color: var(--red);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.2em;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+img {
+  height: auto;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+::selection {
+  background: var(--red);
+  color: var(--white);
+}
+
+.wrap {
+  width: 100%;
+  max-width: calc(1168px + 2 * var(--gutter));
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.section {
+  padding-block: var(--section);
+}
+
+.sand {
+  background: var(--sand);
+}
+
+.lead {
+  color: var(--ink-2);
+  font-size: 1.1875rem;
+  line-height: 1.55;
+  max-width: 50ch;
+}
+
+.small {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 12px 22px;
+  border: 1.5px solid var(--red);
+  border-radius: var(--radius);
+  background: var(--red);
+  color: var(--white);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    transform 140ms var(--ease);
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn.quiet {
+  background: transparent;
+  color: var(--red);
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    background: var(--red-dark);
+    border-color: var(--red-dark);
+  }
+
+  .btn.quiet:hover {
+    background: var(--red-tint);
+    border-color: var(--red);
+  }
+}
+
+.btn:focus-visible {
+  border-radius: var(--radius);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Long text: articles, legal pages and support. */
+.prose {
+  max-width: 68ch;
+  font-size: 1.125rem;
+  line-height: 1.7;
+}
+
+.prose > * + * {
+  margin-top: 1.1em;
+}
+
+.prose h2 {
+  margin-top: 1.9em;
+  font-size: clamp(1.5rem, 2.6vw, 1.875rem);
+  line-height: 1.2;
+}
+
+.prose h3 {
+  margin-top: 1.6em;
+}
+
+.prose h2 + *,
+.prose h3 + * {
+  margin-top: 0.6em;
+}
+
+.prose :is(ul, ol) {
+  padding-left: 1.3em;
+}
+
+.prose li + li {
+  margin-top: 0.45em;
+}
+
+.prose li::marker {
+  color: var(--red);
+}
+
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+
+.prose :is(th, td) {
+  padding: 11px 14px 11px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose blockquote {
+  padding: 18px 22px;
+  border-radius: 20px 20px 20px 0;
+  background: var(--sand);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  .site-header,
+  .site-footer {
+    display: none;
+  }
+}
+
+/* Inner pages */
+.page {
+  padding-block: clamp(36px, 6vw, 72px) var(--section);
+}
+
+.page h1 {
+  max-width: 15em;
+  font-size: clamp(2.375rem, 5.4vw, 4rem);
+}
+
+.page h1 + .lead {
+  margin-top: 16px;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.field small {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.field :is(input, select) {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 1.5px solid #9d8a80;
+  border-radius: var(--radius);
+  background: var(--white);
+  font-weight: 400;
+}
+
+.field select {
+  padding-right: 42px;
+  appearance: none;
+  background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' fill='none' stroke='%23b81e14' stroke-width='2'%3E%3Cpath d='M1 1l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 16px center;
+}
+
+.field :is(input, select):focus-visible {
+  border-color: var(--red);
+  border-radius: var(--radius);
+  outline-offset: 1px;
+}
